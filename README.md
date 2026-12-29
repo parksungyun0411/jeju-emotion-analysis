@@ -130,9 +130,9 @@ TF-IDF(1~3-gram, 최대 30,000 특성)로 Logistic Regression, SVM, Random Fores
 │   └── scripts/                          # 데이터 검증 유틸
 ├── app/                                  # [졸업 뒤 개인 확장] FastAPI 추론 서비스
 ├── webapp/                               # [졸업 뒤 개인 확장] Next.js 웹앱(탐라)
-├── tests/                                # 분할, 게이트 결합, 라벨 번호 단위 테스트
+├── tests/                                # 분할, 게이트 결합, 라벨 번호, 번역 사전, 추론 서비스 테스트
 ├── docs/                                 # 2025년 실험 문서, 재현 기록, 확장 기획 문서
-├── results/                              # 고전 ML 결과와 Step 1 확인용 실행 결과
+├── results/                              # 고전 ML 결과, Step 1 확인용 실행 결과, 번역 사전 기준선
 ├── scripts/                              # 학습 파이프라인 실행 스크립트
 └── requirements.txt
 ```
@@ -165,8 +165,9 @@ DATA=<xlsx 경로> bash scripts/run_goal.sh 6
   실패한 행은 -1(분류실패)로 남는다. 2026년 10월 이전 판은 실패한 행을 중립(0)으로 저장했고, 그 판으로 만든
   라벨에 이런 행이 얼마나 섞였는지는 확인할 수 없다.
 - Apple Silicon(MPS)에서는 `--fp16`으로 bf16 autocast를 켤 수 있다.
-- `pip install pytest` 뒤 `pytest`를 돌리면 분할 비율, 게이트 결합, 앙상블 가중치, 라벨 번호 대응을 확인한다. GPU,
-  사전학습 모델, 학습 파일은 필요 없고 모델 성능은 확인하지 않는다. GitHub Actions도 같은 테스트를 돌린다.
+- `pip install pytest httpx` 뒤 `pytest`를 돌리면 분할 비율, 게이트 결합, 앙상블 가중치, 라벨 번호 대응, 번역 사전
+  추출, 모델 파일이 없을 때 FastAPI 서비스의 응답을 확인한다. GPU, 사전학습 모델, 학습 파일은 필요 없고 모델 성능은
+  확인하지 않는다. 웹앱은 `webapp/`에서 `npm run build` 뒤 `npm test`로 확인한다. GitHub Actions도 두 가지를 모두 돌린다.
 
 ## 졸업 뒤 개인 확장: 탐라(Tamna) 앱
 
@@ -176,13 +177,19 @@ DATA=<xlsx 경로> bash scripts/run_goal.sh 6
 
 - `src/translation/`: KoBART 제주어↔표준어 번역 학습 코드와 사전 폴백. 번역 모델의 학습·평가 결과는
   저장소에 없다. 학습 코드도 행 단위로 나누므로, 돌려서 얻는 BLEU는 같은 누수의 영향을 받는다.
+  모델 없이 잴 수 있는 기준선만 문장 단위 분할(test 5,366쌍)에서 쟀다. 입력을 그대로 내보내면 chrF가
+  제주어→표준어 64.82, 표준어→제주어 66.16이고, 어절 사전으로 바꾸면 63.78과 46.48로 오히려 낮다. 사전을 뽑을 때
+  바뀌지 않은 어절의 횟수를 세지 않아, 그대로 둬야 할 어절까지 바꾸기 때문이다. 어절 수가 같은 test 쌍에서 사전이
+  바꾼 어절 가운데 그대로 둬야 맞는 것이 제주어→표준어 52.4%, 표준어→제주어 67.4%였다
+  ([`results/translation_dictionary_baseline.txt`](results/translation_dictionary_baseline.txt)).
 - `app/`: FastAPI 추론 서비스([app/README.md](app/README.md)). Dual KR-BERT는 학습 때 표준어 입력 자리에
   사람이 쓴 표준어 문장을 받았지만, 앱은 번역 결과(없으면 제주어 문장)를 넣는다. 학습 조건과 달라서 위
   점수는 앱의 출력에 적용되지 않는다.
 - `webapp/`: Next.js 15 4탭 모바일 웹앱([webapp/README.md](webapp/README.md)).
-  맛집·명소 API가 불러오는 `webapp/data/restaurants.seed.json`과 `webapp/data/attractions.seed.json`은 루트
-  `.gitignore`의 `data/` 규칙에 걸려 처음부터 저장소에 올라간 적이 없다. 그래서 저장소를 받은 상태로는 웹앱이
-  빌드되지 않는다(`npm run build`가 두 파일을 찾지 못해 실패한다).
+  외부 키 없이 빌드하고 띄울 수 있다. `webapp/data/`의 맛집 6곳과 명소 8곳은 화면 확인용으로 지어낸 예시이며
+  실제 가게나 명소가 아니다. 처음 만든 시드 파일은 `.gitignore`의 `data/` 규칙에 걸려 커밋되지 않았고 원본도
+  찾지 못해, 그때까지는 저장소를 받아도 빌드되지 않았다. 2026년 12월에 예시를 새로 만들어 넣었다. Kakao, Google,
+  Claude의 실제 키를 넣은 동작은 확인한 기록이 없다.
 
 기획·설계 문서: [기획서](docs/기획서.md), [개발설계서](docs/개발설계서.md). 둘 다 이 확장 단계의 문서다.
 
@@ -195,7 +202,7 @@ DATA=<xlsx 경로> bash scripts/run_goal.sh 6
 | [`docs/model_documentation.txt`](docs/model_documentation.txt) | 고전 ML 모델 설명 (2025년 원 문서, 앞에 정정 메모) |
 | [`docs/f1_weighted_analysis.txt`](docs/f1_weighted_analysis.txt) | F1 지표 선택 근거 (2025년 원 문서, 앞에 정정 메모) |
 | [`docs/tfidf_explanation.txt`](docs/tfidf_explanation.txt) | TF-IDF 원리 정리 (2025년 원 문서, 앞에 정정 메모) |
-| [`results/`](results/) | 고전 ML 결과와 Step 1 확인용 실행 결과 원본 (앞에 정정 메모) |
+| [`results/`](results/) | 고전 ML 결과와 Step 1 확인용 실행 결과 원본 (앞에 정정 메모), 번역 사전 기준선 |
 
 ## 기술 스택
 

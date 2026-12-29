@@ -19,6 +19,25 @@ jobs:
         # 재현 코드는 transformers 4.x 기준이다. torch는 CPU 빌드만 받는다.
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install "transformers>=4.40,<5" scikit-learn pandas numpy pytest
+          pip install "transformers>=4.40,<5" scikit-learn pandas numpy pytest fastapi httpx
       - name: test
         run: pytest -q
+
+  webapp:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: webapp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+      - run: npm ci
+      - name: build
+        run: npm run build
+      - name: test
+        # 외부 키 없이 빌드 결과를 띄워 확인한다.
+        run: npm test

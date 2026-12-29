@@ -247,11 +247,12 @@
   <thead><tr><th style="width:22%">탭/요소</th><th style="width:34%">MVP 범위</th><th>키·모델 미주입 시 동작</th></tr></thead>
   <tbody>
     <tr><td>탭1 제주어</td><td>ML 서비스 연결(번역·감정)</td><td>"모델 파일 없음" 안내 (503 graceful)</td></tr>
-    <tr><td>탭2 맛집</td><td>지도·마커·상세·길찾기</td><td>seed JSON 데이터로 동작, Kakao 키 주입 시 실데이터</td></tr>
-    <tr><td>탭3 명소·체험</td><td>지도·마커·상세·길찾기 + AI경로 라우트</td><td>seed 데이터로 동작, AI경로는 키 주입 시</td></tr>
-    <tr><td>탭4 커뮤니티</td><td>게시판 CRUD(SQLite) + 로그인·마이페이지</td><td>CRUD 동작, 로그인은 OAuth 키 주입 시</td></tr>
+    <tr><td>탭2 맛집</td><td>지도·마커·상세·길찾기</td><td>지어낸 예시 목록으로 동작, Kakao 키 주입 시 실데이터</td></tr>
+    <tr><td>탭3 명소·체험</td><td>지도·마커·상세·길찾기 + AI경로 라우트</td><td>지어낸 예시 목록으로 동작, AI경로는 키 주입 시</td></tr>
+    <tr><td>탭4 커뮤니티</td><td>게시판(SQLite) + 로그인·마이페이지</td><td>글 열람만, 작성과 로그인은 OAuth 키 주입 시</td></tr>
   </tbody>
 </table>
+<p>이 문서는 기획이라 만들지 않은 기능도 들어 있다. 실제 구현 범위는 개발설계서 10.5에 있다.</p>
 
 <h3>비목표 (MVP에서 명시적으로 제외)</h3>
 <ul>
@@ -336,7 +337,7 @@
 
 <h3>탭 2: 맛집 (지도 · 길찾기)</h3>
 <ul>
-  <li>지도 표시: 카카오 지도에 제주 맛집을 마커로 표시. 데이터 출처는 (a) Kakao Local 키워드/카테고리(FD6 음식점) 검색, (b) 큐레이션 seed JSON(<code>restaurants.seed.json</code>) 폴백.</li>
+  <li>지도 표시: 카카오 지도에 제주 맛집을 마커로 표시. 데이터 출처는 (a) Kakao Local 키워드/카테고리(FD6 음식점) 검색, (b) 지어낸 예시 seed JSON(<code>restaurants.seed.json</code>) 폴백.</li>
   <li>상세 정보: 마커 클릭 시 바텀시트에 이름/카테고리/주소/평점/사진(placeholder).</li>
   <li>길찾기: 카카오 지도 길찾기 링크로 연결.</li>
   <li>탐색: 지역·카테고리 필터, 키워드 검색.</li>
@@ -344,7 +345,7 @@
 
 <h3>탭 3: 명소·체험 (지도 + AI 여행경로)</h3>
 <ul>
-  <li>큐레이션: 명소/체험을 카테고리(자연/문화/체험/포토)로 큐레이션(seed JSON <code>attractions.seed.json</code>).</li>
+  <li>큐레이션: 명소/체험을 카테고리(자연/문화/체험/포토)로 큐레이션(지금은 지어낸 예시 seed JSON <code>attractions.seed.json</code>).</li>
   <li>지도·상세·길찾기: 마커 표시, 상세 바텀시트, 길찾기 링크.</li>
   <li>다중 선택(장바구니): 가고 싶은 장소를 여러 개 담기.</li>
   <li>AI 여행경로 생성: 선택 장소 + 사용자 조건(일수 / 이동수단 / 취향)을 서버 라우트 <code>/api/route</code>가 Claude API로 보내 일자별 동선 일정을 생성. 결과를 지도에 폴리라인으로 표시.</li>

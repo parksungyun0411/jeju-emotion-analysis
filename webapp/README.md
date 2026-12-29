@@ -13,7 +13,13 @@
 | 명소·체험 | `/spots` | 명소 큐레이션 + AI 여행경로(Claude) |
 | 커뮤니티 | `/community` `/mypage` | 게시판/댓글/좋아요 + 로그인/마이페이지 |
 
-키·모델이 없어도 앱은 기동·탐색되며, 각 기능은 seed/mock/안내로 graceful degradation 됩니다.
+외부 키와 모델이 없어도 빌드되고 네 탭이 모두 열립니다. 그때 각 기능이 하는 일은 아래
+[환경변수](#환경변수-envexample-참고) 표에 적었습니다. Kakao, Google, Claude의 실제 키를 넣은 동작은 확인한 기록이
+없습니다.
+
+`data/`의 맛집 6곳과 명소 8곳은 화면을 확인하려고 지어낸 예시입니다. 실제 가게나 명소가 아니며, 이름은 모두
+"예시"로 시작하고 주소와 좌표도 지어냈습니다. 명소 탭은 Kakao 키가 있어도 이 예시만 보여 줍니다. 처음(2026년 5월)
+만든 시드 파일은 `.gitignore`에 걸려 커밋되지 않았고 원본도 찾지 못해서, 2026년 12월에 새로 만들었습니다.
 
 ## 빠른 시작
 
@@ -23,12 +29,12 @@ cd webapp
 # 1) 의존성 설치 (postinstall 에서 prisma generate 자동 실행)
 npm install
 
-# 2) 환경변수 파일 생성 후 보유 키 입력 (선택)
-cp .env.example .env.local
-#  - 키가 비어 있어도 앱은 동작합니다.
+# 2) 환경변수 파일 생성. 키는 비워 두어도 됩니다.
+#    .env.local 이 아니라 .env 여야 3)의 Prisma 명령이 DATABASE_URL 을 읽습니다.
+cp .env.example .env
 
-# 3) DB 마이그레이션 (커뮤니티/유저: SQLite)
-npx prisma migrate dev --name init
+# 3) DB 생성 (커뮤니티/유저: SQLite)
+npx prisma migrate deploy
 
 # 4) 개발 서버
 npm run dev
@@ -53,7 +59,12 @@ uvicorn app.main:app --reload --port 8000
 ```bash
 npm run build   # prisma generate + next build (타입체크 포함)
 npm start       # 프로덕션 서버
+npm test        # 빌드한 앱을 외부 키 없이 띄워 확인 (먼저 build)
 ```
+
+`npm test`는 임시 SQLite로 서버를 띄워 화면 열림, 예시 데이터 폴백, 일정 나누기, ML 서비스가 없을 때의 503,
+비로그인 401, 글·댓글·좋아요·북마크 저장을 확인합니다. 로그인은 세션 행을 DB에 직접 넣어 대신하므로 Google·Kakao
+로그인 과정은 확인하지 않습니다. GitHub Actions도 같은 빌드와 테스트를 돌립니다.
 
 ## 환경변수 (`.env.example` 참고)
 
@@ -61,12 +72,12 @@ npm start       # 프로덕션 서버
 |----|------|---------|
 | `ML_SERVICE_URL` | 탭1 번역/감정 FastAPI 베이스 URL | 기본 `http://127.0.0.1:8000`, 미응답 시 연결 안내 |
 | `NEXT_PUBLIC_KAKAO_MAP_JS_KEY` | Kakao 지도 JS SDK (브라우저) | 지도 placeholder, 목록은 동작 |
-| `KAKAO_REST_API_KEY` | Kakao Local 장소 검색 (서버) | `data/restaurants.seed.json` 폴백 |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | NextAuth Google 로그인 | 해당 provider 비활성 |
-| `KAKAO_CLIENT_ID` / `KAKAO_CLIENT_SECRET` | NextAuth Kakao 로그인 | 해당 provider 비활성 |
-| `NEXTAUTH_SECRET` / `NEXTAUTH_URL` | NextAuth 세션 | 로그인 불가(안내 표시) |
-| `ANTHROPIC_API_KEY` | AI 여행경로(Claude) | mock 일정 반환 |
-| `DATABASE_URL` | Prisma (dev: SQLite) | 기본 `file:./dev.db` |
+| `KAKAO_REST_API_KEY` | Kakao Local 장소 검색 (서버) | `data/restaurants.seed.json`의 지어낸 예시 목록 |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | NextAuth Google 로그인 | Google 버튼을 숨김 |
+| `KAKAO_CLIENT_ID` / `KAKAO_CLIENT_SECRET` | NextAuth Kakao 로그인 | Kakao 버튼을 숨김 |
+| `NEXTAUTH_SECRET` / `NEXTAUTH_URL` | NextAuth 세션 | 로그인 불가(안내 표시), 글 목록과 상세만 열람 |
+| `ANTHROPIC_API_KEY` | AI 여행경로(Claude) | 가까운 곳끼리 이어 일수로 나눈 예시 일정 |
+| `DATABASE_URL` | Prisma (dev: SQLite, `file:./dev.db`) | 기본값 없음. 글 목록이 비고 Prisma 명령이 실패 |
 
 ## 디렉토리
 
@@ -80,21 +91,24 @@ webapp/
     mypage/page.tsx         # 마이페이지
     api/
       translate, emotion    # ML 프록시
-      places, attractions   # 지도 데이터 (+seed 폴백)
+      places, attractions   # 맛집(Kakao 또는 예시), 명소(예시)
       route                 # AI 여행경로 (Claude)
       posts/...             # 커뮤니티 CRUD
-      me/posts              # 내 글
+      bookmarks             # 글 북마크 토글
+      me/...                # 내 글, 내 댓글, 북마크한 글
       auth/[...nextauth]    # NextAuth
   components/               # BottomNav, KakaoMap, BottomSheet, AuthButtons ...
   lib/                      # prisma, auth, types
-  data/                     # restaurants/attractions seed JSON
+  data/                     # 맛집·명소 예시 JSON (지어낸 데이터)
   prisma/schema.prisma      # User/Account/Session/Post/Comment/Like/Bookmark
+  tests/                    # 빌드한 앱을 띄워 확인하는 테스트
 ```
 
 ## 데이터 모델 (Prisma)
 
 `User`, `Account`, `Session`, `VerificationToken` (NextAuth 표준) +
-`Post`, `Comment`, `Like`, `Bookmark` (커뮤니티). 맛집/명소는 외부 API + seed JSON.
+`Post`, `Comment`, `Like`, `Bookmark` (커뮤니티). 맛집은 Kakao Local 또는 예시 JSON, 명소는 예시 JSON.
+북마크는 커뮤니티 글에만 됩니다. 맛집·명소 북마크, 글 수정·삭제는 만들지 않았습니다.
 
 ## 참고
 
