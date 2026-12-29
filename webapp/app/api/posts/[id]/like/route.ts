@@ -19,20 +19,25 @@ export async function POST(
     where: { userId_postId: { userId, postId: id } },
   });
 
+  // Like 행과 Post.likeCount 를 한 트랜잭션으로 묶어 한쪽만 반영되지 않게 한다.
   let liked: boolean;
   if (existing) {
-    await prisma.like.delete({ where: { id: existing.id } });
-    await prisma.post.update({
-      where: { id },
-      data: { likeCount: { decrement: 1 } },
-    });
+    await prisma.$transaction([
+      prisma.like.delete({ where: { id: existing.id } }),
+      prisma.post.update({
+        where: { id },
+        data: { likeCount: { decrement: 1 } },
+      }),
+    ]);
     liked = false;
   } else {
-    await prisma.like.create({ data: { userId, postId: id } });
-    await prisma.post.update({
-      where: { id },
-      data: { likeCount: { increment: 1 } },
-    });
+    await prisma.$transaction([
+      prisma.like.create({ data: { userId, postId: id } }),
+      prisma.post.update({
+        where: { id },
+        data: { likeCount: { increment: 1 } },
+      }),
+    ]);
     liked = true;
   }
 

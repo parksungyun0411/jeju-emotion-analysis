@@ -184,8 +184,8 @@ export default function JejuLanguagePage() {
         ) : null}
 
         <p className="px-1 text-center text-[11px] leading-relaxed text-slate-400">
-          번역·감정 모델은 별도 ML 서비스에서 동작합니다. 모델 학습/기동 전에는
-          &ldquo;모델 학습 중&rdquo; 안내가 표시될 수 있습니다.
+          번역·감정 모델은 별도 ML 서비스에서 동작합니다. 모델 파일은 저장소에 없어서,
+          파일을 따로 넣지 않으면 쓸 수 없다는 안내가 표시됩니다.
         </p>
       </div>
     </div>

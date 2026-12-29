@@ -4,7 +4,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "제주올 — 제주 올인원 앱",
+  title: "탐라(Tamna): 제주 올인원 앱",
   description:
     "제주어 번역·감정분석, 맛집, 명소·체험, AI 여행경로, 커뮤니티를 한 앱에.",
 };

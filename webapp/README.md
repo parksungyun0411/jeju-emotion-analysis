@@ -1,8 +1,8 @@
-# 제주올 (Jeju All-in-One): Web App
+# 탐라(Tamna): Web App
 
 제주 여행·생활 올인원 모바일 웹앱. Next.js 15 (App Router, TypeScript, Tailwind).
-4개 탭으로 구성된 모바일 우선 반응형 앱입니다. 제주올은 개발 때의 가제이고, 기획서(docs/기획서.md)에서 정한
-앱 이름은 탐라(Tamna)입니다.
+4개 탭으로 구성된 모바일 우선 반응형 앱입니다. 탐라(Tamna)는 기획서(docs/기획서.md)에서
+정한 앱 이름이고, 2026년 12월 이전 코드에는 가제 제주올로 적혀 있었습니다.
 
 졸업 프로젝트(2025) 뒤 2026년 5월에 개인적으로 덧붙인 확장 코드이며, 4인 팀 졸업 프로젝트의 산출물이 아닙니다.
 
@@ -38,7 +38,7 @@ npm run dev
 ### ML 서비스(탭1 번역/감정) 별도 기동
 
 탭1의 번역/감정 기능은 리포 루트의 FastAPI ML 서비스(`../app`)가 별도 프로세스로
-떠 있어야 동작합니다. (없으면 "모델 학습 중" 안내 표시)
+떠 있고 학습한 모델 파일이 있어야 동작합니다. 모델 파일은 저장소에 없으며, 없으면 쓸 수 없다는 안내를 표시합니다.
 
 ```bash
 # 리포 루트에서 (webapp 의 상위)
@@ -59,7 +59,7 @@ npm start       # 프로덕션 서버
 
 | 키 | 용도 | 없을 때 |
 |----|------|---------|
-| `ML_SERVICE_URL` | 탭1 번역/감정 FastAPI 베이스 URL | 기본 `http://127.0.0.1:8000`, 미응답 시 "모델 학습 중" |
+| `ML_SERVICE_URL` | 탭1 번역/감정 FastAPI 베이스 URL | 기본 `http://127.0.0.1:8000`, 미응답 시 연결 안내 |
 | `NEXT_PUBLIC_KAKAO_MAP_JS_KEY` | Kakao 지도 JS SDK (브라우저) | 지도 placeholder, 목록은 동작 |
 | `KAKAO_REST_API_KEY` | Kakao Local 장소 검색 (서버) | `data/restaurants.seed.json` 폴백 |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | NextAuth Google 로그인 | 해당 provider 비활성 |

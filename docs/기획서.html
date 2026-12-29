@@ -246,7 +246,7 @@
 <table>
   <thead><tr><th style="width:22%">탭/요소</th><th style="width:34%">MVP 범위</th><th>키·모델 미주입 시 동작</th></tr></thead>
   <tbody>
-    <tr><td>탭1 제주어</td><td>ML 서비스 연결(번역·감정)</td><td>"모델 학습 중" 안내 (503 graceful)</td></tr>
+    <tr><td>탭1 제주어</td><td>ML 서비스 연결(번역·감정)</td><td>"모델 파일 없음" 안내 (503 graceful)</td></tr>
     <tr><td>탭2 맛집</td><td>지도·마커·상세·길찾기</td><td>seed JSON 데이터로 동작, Kakao 키 주입 시 실데이터</td></tr>
     <tr><td>탭3 명소·체험</td><td>지도·마커·상세·길찾기 + AI경로 라우트</td><td>seed 데이터로 동작, AI경로는 키 주입 시</td></tr>
     <tr><td>탭4 커뮤니티</td><td>게시판 CRUD(SQLite) + 로그인·마이페이지</td><td>CRUD 동작, 로그인은 OAuth 키 주입 시</td></tr>
@@ -330,7 +330,7 @@
   <li>양방향 번역: 입력창 + 방향 토글(제주어→표준어 / 표준어→제주어). 단일 KoBART 모델에 방향 prefix를 부여해 두 방향을 함께 처리.</li>
   <li>감정 분석(7종): 제주어 문장의 감정을 중립 · 슬픔 · 행복 · 분노 · 놀람 · 공포 · 혐오 7종으로 분류, 신뢰도(확률)를 함께 제시. 이모지·색상 뱃지와 신뢰도 막대로 직관적 표시(단정 대신 분포 제시).</li>
   <li>결과 카드: 번역문 + 감정 뱃지·신뢰도를 한 카드에 표시.</li>
-  <li>graceful degradation: ML 미준비 시 "모델 학습 중" 안내(503).</li>
+  <li>graceful degradation: ML 미준비 시 "모델 파일 없음" 안내(503).</li>
   <li>데이터 경로: Next 서버 라우트 <code>/api/translate</code>, <code>/api/emotion</code>이 FastAPI ML 서비스(<code>ML_SERVICE_URL</code>)를 프록시.</li>
 </ul>
 

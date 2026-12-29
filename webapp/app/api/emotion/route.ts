@@ -27,7 +27,7 @@ export async function POST(req: Request) {
 
     if (res.status === 503) {
       return NextResponse.json(
-        { error: "감정 모델 학습 중입니다. 잠시 후 다시 시도해 주세요.", unavailable: true },
+        { error: "감정 모델 파일이 없어 감정 분석을 쓸 수 없습니다.", unavailable: true },
         { status: 503 }
       );
     }
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json(
       {
-        error: "ML 서비스에 연결할 수 없습니다. 모델 학습/기동 중일 수 있습니다.",
+        error: "ML 서비스에 연결할 수 없습니다. 서비스가 켜져 있는지 확인해 주세요.",
         unavailable: true,
       },
       { status: 503 }
