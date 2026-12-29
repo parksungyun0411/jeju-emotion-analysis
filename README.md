@@ -87,8 +87,8 @@ TF-IDF(1~3-gram, 최대 30,000 특성)로 Logistic Regression, SVM, Random Fores
 | 1 | KR-BERT 베이스라인 | 0.4733 | 구현 (`--step baseline`) |
 | 2 | + 데이터 밸런싱 | 0.5833 | 별도 처리 없음. 학습 파일이 이미 균형이라 baseline과 같은 학습 |
 | 3 | + Dual-Gated KR-BERT | 0.6158 | 구현 (`--step dual`) |
-| 4 | + 제주어 토크나이저 최적화 | 0.7184 | 미구현. `--step tokenizer`는 baseline과 같은 학습 |
-| 5 | + DAPT (MLM 재학습) | 0.7456 | 미구현. `--step dapt`는 baseline과 같은 학습 |
+| 4 | + 제주어 토크나이저 최적화 | 0.7184 | 미구현 (실행 옵션 없음) |
+| 5 | + DAPT (MLM 재학습) | 0.7456 | 미구현 (실행 옵션 없음) |
 | 6 | + Hard Mining | 0.8003 | 구현 (`--step hard-mining`). 앙상블에는 쓰지 않음 |
 | 7 | + 앙상블 (KoELECTRA + Dual KR-BERT) | 0.8404 | 구현 (`--step koelectra`, `--step ensemble`) |
 

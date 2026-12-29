@@ -13,7 +13,7 @@ results 디렉토리의 각 단계 *_report.txt 에서 Test F1-Macro 를 읽어
   - 발표 수치와 이 스크립트가 읽는 점수는 모두 행 단위 분할(test 행의 70.4%가 train에도 있는
     문장)에서 잰 값이다. PASS와 GOAL 달성은 발표 수치를 다시 냈는지만 뜻하고 일반화 성능을
     뜻하지 않는다.
-  - step4·step5는 baseline과 같은 학습이라 그 줄의 PASS는 해당 기법의 효과가 아니다.
+  - step4(토크나이저 최적화)·step5(DAPT)는 구현하지 않아 비교 대상에 없다.
 
 사용:
   python src/verify_goal.py --results-dir results_kr_bert
@@ -29,8 +29,6 @@ PRESENTATION_TARGETS = [
     ("step1_baseline",     "Step 1 KR-BERT 베이스라인",      0.4733),
     ("step2_balanced",     "Step 2 데이터 밸런싱",            0.5833),
     ("step3_dual",         "Step 3 Dual-Gated KR-BERT",      0.6158),
-    ("step4_tokenizer",    "Step 4 토크나이저 최적화",         0.7184),
-    ("step5_dapt",         "Step 5 DAPT",                    0.7456),
     ("step6_hard_mining",  "Step 6 Hard Mining",             0.8003),
     ("branch1_koelectra",  "Branch1 KoELECTRA (단일)",        None),   # 보조 브랜치, 목표 없음
     ("step7_ensemble",     "Step 7 앙상블 (최종 목표)",        0.8404),

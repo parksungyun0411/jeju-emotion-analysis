@@ -55,8 +55,8 @@ Noise filtering(신뢰도 하위 30% 제거), Grad clip 1.0.
 | 1 | 구현 (`--step baseline`) | 행 단위 0.7593 (2 epoch 확인용, `results/step1_baseline_report.txt`) |
 | 2 | 별도 처리 없음. 학습 파일이 이미 균형이라 baseline과 같은 학습 | 없음 |
 | 3 | 구현 (`--step dual`) | 이 저장소에는 epoch 1 검증 F1 0.7042만 기록. jeju-emotion-lora: 행 단위 0.8310, 문장 단위 0.4806 |
-| 4 | 미구현. `--step tokenizer`는 baseline과 같은 학습 | 없음 |
-| 5 | 미구현. `--step dapt`는 baseline과 같은 학습 | 없음 |
+| 4 | 미구현 (실행 옵션 없음) | 없음 |
+| 5 | 미구현 (실행 옵션 없음) | 없음 |
 | 6 | 구현 (`--step hard-mining`). 앙상블에는 쓰지 않음 | 기록 없음 |
 | KoELECTRA | 구현 (`--step koelectra`) | jeju-emotion-lora: 행 단위 0.8199, 문장 단위 0.4968 |
 | 7 | 구현 (`--step ensemble`) | jeju-emotion-lora: 행 단위 0.8393 (α 0.55), 문장 단위 0.5192 (α 0.50) |

@@ -8,8 +8,8 @@
   Step 1: KR-BERT 베이스라인                 0.4733  구현
   Step 2: + 데이터 밸런싱                     0.5833  baseline과 같은 동작 (데이터가 이미 균형)
   Step 3: + Dual-Gated KR-BERT              0.6158  구현
-  Step 4: + 토크나이저 최적화                 0.7184  미구현 (baseline과 같은 동작)
-  Step 5: + DAPT (MLM 재학습)                0.7456  미구현 (baseline과 같은 동작)
+  Step 4: + 토크나이저 최적화                 0.7184  미구현 (실행 옵션 없음)
+  Step 5: + DAPT (MLM 재학습)                0.7456  미구현 (실행 옵션 없음)
   Step 6: + Hard Mining                     0.8003  구현, 최종 앙상블에는 쓰지 않음
   Step 7: 앙상블 (KoELECTRA + Dual KR-BERT)  0.8404  구현
 발표 자료의 'Noise filtering(신뢰도 하위 30% 제거)'도 구현하지 않았다.
@@ -29,8 +29,6 @@ CLI:
   python jeju_kr_bert.py --step baseline    (Step 1)
   python jeju_kr_bert.py --step balanced    (Step 2, baseline과 같음)
   python jeju_kr_bert.py --step dual        (Step 3)
-  python jeju_kr_bert.py --step tokenizer   (Step 4 자리, baseline과 같음)
-  python jeju_kr_bert.py --step dapt        (Step 5 자리, baseline과 같음)
   python jeju_kr_bert.py --step hard-mining (Step 6)
   python jeju_kr_bert.py --step koelectra   (KoELECTRA 단일 브랜치)
   python jeju_kr_bert.py --step ensemble    (Step 7, 학습된 두 모델의 test 확률 결합)
@@ -58,7 +56,6 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, f1_score, classification_report, confusion_matrix
 from transformers import (
     AutoTokenizer, AutoModel, AutoModelForSequenceClassification,
-    AutoModelForMaskedLM, DataCollatorForLanguageModeling,
     DataCollatorWithPadding, get_cosine_schedule_with_warmup,
 )
 
@@ -601,8 +598,7 @@ def run_step_ensemble(name, dual_probs_npz, single_probs_npz, output_dir, alpha_
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--step', required=True, choices=[
-        'baseline', 'balanced', 'dual', 'tokenizer', 'dapt',
-        'hard-mining', 'koelectra', 'ensemble',
+        'baseline', 'balanced', 'dual', 'hard-mining', 'koelectra', 'ensemble',
     ])
     parser.add_argument('--data', default='merged_jeju_balanced_sorted.xlsx')
     parser.add_argument('--encoder', default=None, help="HF model name (per-step default)")
@@ -642,16 +638,6 @@ def main():
     elif args.step == 'dual':
         encoder = args.encoder or 'snunlp/KR-BERT-char16424'
         run_step_dual('step3_dual', args.data, encoder, hp, args.output_dir, limit=args.limit)
-    elif args.step == 'tokenizer':
-        encoder = args.encoder or 'snunlp/KR-BERT-char16424'
-        run_step_single('step4_tokenizer', args.data, '제주어 문장', encoder, hp, args.output_dir,
-                        limit=args.limit)
-        # 토크나이저 확장은 구현하지 않았다. baseline과 같은 학습이다.
-    elif args.step == 'dapt':
-        # MLM 재학습(DAPT)은 구현하지 않았다. baseline과 같은 학습이다.
-        encoder = args.encoder or 'snunlp/KR-BERT-char16424'
-        run_step_single('step5_dapt', args.data, '제주어 문장', encoder, hp, args.output_dir,
-                        limit=args.limit)
     elif args.step == 'hard-mining':
         encoder = args.encoder or 'snunlp/KR-BERT-char16424'
         run_step_single('step6_hard_mining', args.data, '제주어 문장', encoder, hp, args.output_dir,
