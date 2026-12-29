@@ -34,6 +34,7 @@ export default function PostDetailPage({
   const [loading, setLoading] = useState(true);
   const [comment, setComment] = useState("");
   const [likeCount, setLikeCount] = useState(0);
+  const [bookmarked, setBookmarked] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -44,6 +45,7 @@ export default function PostDetailPage({
       if (res.ok) {
         setPost(data.post);
         setLikeCount(data.post.likeCount ?? data.post._count?.likes ?? 0);
+        setBookmarked(data.bookmarked);
       }
     } catch {
       /* noop */
@@ -77,6 +79,20 @@ export default function PostDetailPage({
     if (res.ok) {
       const data = await res.json();
       setLikeCount(data.likeCount);
+    } else if (res.status === 401) {
+      alert("로그인이 필요합니다.");
+    }
+  }
+
+  async function toggleBookmark() {
+    const res = await fetch("/api/bookmarks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetType: "post", targetId: id }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setBookmarked(data.bookmarked);
     } else if (res.status === 401) {
       alert("로그인이 필요합니다.");
     }
@@ -123,12 +139,23 @@ export default function PostDetailPage({
           {post.body}
         </p>
 
-        <button
-          onClick={toggleLike}
-          className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600"
-        >
-          ❤️ 좋아요 {likeCount}
-        </button>
+        <div className="mt-5 flex gap-2">
+          <button
+            onClick={toggleLike}
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600"
+          >
+            ❤️ 좋아요 {likeCount}
+          </button>
+          <button
+            onClick={toggleBookmark}
+            aria-pressed={bookmarked}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold ${
+              bookmarked ? "border-jeju text-jeju" : "border-slate-200 text-slate-600"
+            }`}
+          >
+            🔖 {bookmarked ? "북마크됨" : "북마크"}
+          </button>
+        </div>
       </div>
 
       {/* 댓글 */}
