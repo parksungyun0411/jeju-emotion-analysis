@@ -180,6 +180,9 @@ DATA=<xlsx 경로> bash scripts/run_goal.sh 6
   사람이 쓴 표준어 문장을 받았지만, 앱은 번역 결과(없으면 제주어 문장)를 넣는다. 학습 조건과 달라서 위
   점수는 앱의 출력에 적용되지 않는다.
 - `webapp/`: Next.js 15 4탭 모바일 웹앱([webapp/README.md](webapp/README.md)).
+  맛집·명소 API가 불러오는 `webapp/data/restaurants.seed.json`과 `webapp/data/attractions.seed.json`은 루트
+  `.gitignore`의 `data/` 규칙에 걸려 처음부터 저장소에 올라간 적이 없다. 그래서 저장소를 받은 상태로는 웹앱이
+  빌드되지 않는다(`npm run build`가 두 파일을 찾지 못해 실패한다).
 
 기획·설계 문서: [기획서](docs/기획서.md), [개발설계서](docs/개발설계서.md). 둘 다 이 확장 단계의 문서다.
 
@@ -197,6 +200,11 @@ DATA=<xlsx 경로> bash scripts/run_goal.sh 6
 ## 기술 스택
 
 Python, PyTorch, HuggingFace Transformers, scikit-learn, KR-BERT, KoELECTRA, OpenAI GPT-4o API, pandas, numpy, seaborn
+
+## AI 도구 사용
+
+2025년 졸업 프로젝트의 라벨링 스크립트, 고전 ML 기준선, 실험 문서는 팀 작업의 산출물이다. 2026년에 한 딥러닝
+재현 코드 작성, 탐라 앱 확장, 코드와 문서의 정정, 테스트 추가에는 AI 코딩 도구(Claude Code)를 썼다.
 
 ## 라이선스
 
