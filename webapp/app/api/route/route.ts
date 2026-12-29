@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     );
   }
 
-  // 키 없으면 mock 일정 (좌표 순서대로 균등 분배).
+  // 키 없으면 mock 일정 (가까운 곳끼리 이어 일수로 균등 분배).
   if (!ANTHROPIC_KEY) {
     return NextResponse.json(mockPlan(spots, days, transport));
   }
@@ -94,10 +94,11 @@ function mockPlan(
   days: number,
   transport: string
 ): RoutePlan {
-  const perDay = Math.ceil(spots.length / days);
+  const ordered = orderByDistance(spots);
+  const perDay = Math.ceil(ordered.length / days);
   const dayPlans: RoutePlanDay[] = [];
   for (let d = 0; d < days; d++) {
-    const slice = spots.slice(d * perDay, (d + 1) * perDay);
+    const slice = ordered.slice(d * perDay, (d + 1) * perDay);
     if (slice.length === 0) continue;
     dayPlans.push({
       day: d + 1,
@@ -116,6 +117,23 @@ function mockPlan(
     days: dayPlans,
     mock: true,
   };
+}
+
+// 첫 장소에서 시작해 남은 곳 가운데 가장 가까운 곳을 차례로 잇는다.
+function orderByDistance(spots: Attraction[]): Attraction[] {
+  const rest = [...spots];
+  const ordered = rest.splice(0, 1);
+  while (rest.length > 0) {
+    const from = ordered[ordered.length - 1];
+    const distances = rest.map((s) => distance(from, s));
+    ordered.push(...rest.splice(distances.indexOf(Math.min(...distances)), 1));
+  }
+  return ordered;
+}
+
+// 순서 비교용 평면 근사. 제주 위도에서 경도 1도는 위도 1도의 약 0.83배 거리다.
+function distance(a: Attraction, b: Attraction): number {
+  return Math.hypot(a.lat - b.lat, (a.lng - b.lng) * 0.83);
 }
 
 function extractJson(text: string): string {

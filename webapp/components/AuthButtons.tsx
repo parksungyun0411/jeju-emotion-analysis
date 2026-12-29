@@ -1,13 +1,19 @@
 "use client";
 
-import { signIn, signOut, useSession } from "next-auth/react";
+import { useEffect, useState } from "react";
+import { getProviders, signIn, signOut, useSession } from "next-auth/react";
 
-// 키 주입 여부는 빌드 시 알 수 없으므로 클라이언트는 시도 후 안내.
-// providers 목록을 서버에서 받아오는 대신, 단순히 로그인 시도 시 NextAuth 가
-// 구성된 provider 만 노출한다. 키가 전혀 없으면 안내 문구를 보여준다.
+// 키 주입 여부는 빌드 시 알 수 없으므로 서버에 구성된 provider 를 받아 그 버튼만 보여준다.
+// 키가 전혀 없거나 NEXTAUTH_SECRET 이 없으면 안내 문구를 보여준다.
 
 export function AuthButtons() {
   const { data: session, status } = useSession();
+  // undefined 는 불러오는 중, null 은 구성된 provider 없음.
+  const [providers, setProviders] = useState<Awaited<ReturnType<typeof getProviders>>>();
+
+  useEffect(() => {
+    getProviders().then(setProviders);
+  }, []);
 
   if (status === "loading") {
     return <p className="text-sm text-slate-400">불러오는 중…</p>;
@@ -46,24 +52,37 @@ export function AuthButtons() {
     );
   }
 
+  if (providers === undefined) {
+    return <p className="text-sm text-slate-400">불러오는 중…</p>;
+  }
+
+  if (!providers) {
+    return (
+      <p className="text-center text-sm text-slate-500">
+        로그인 키가 설정되지 않아 로그인을 쓸 수 없습니다. OAuth 키(GOOGLE/KAKAO)와
+        NEXTAUTH_SECRET 를 설정하면 로그인 버튼이 표시됩니다.
+      </p>
+    );
+  }
+
   return (
     <div className="space-y-2">
-      <button
-        onClick={() => signIn("google")}
-        className="w-full rounded-lg border border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-700"
-      >
-        Google 로 로그인
-      </button>
-      <button
-        onClick={() => signIn("kakao")}
-        className="w-full rounded-lg bg-[#FEE500] py-2.5 text-sm font-semibold text-[#191600]"
-      >
-        Kakao 로 로그인
-      </button>
-      <p className="pt-1 text-center text-[11px] text-slate-400">
-        OAuth 키(GOOGLE/KAKAO)와 NEXTAUTH_SECRET 가 설정되어야 로그인됩니다. 키가
-        없으면 로그인 시도 시 오류 페이지로 이동할 수 있습니다.
-      </p>
+      {providers.google ? (
+        <button
+          onClick={() => signIn("google")}
+          className="w-full rounded-lg border border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-700"
+        >
+          Google 로 로그인
+        </button>
+      ) : null}
+      {providers.kakao ? (
+        <button
+          onClick={() => signIn("kakao")}
+          className="w-full rounded-lg bg-[#FEE500] py-2.5 text-sm font-semibold text-[#191600]"
+        >
+          Kakao 로 로그인
+        </button>
+      ) : null}
     </div>
   );
 }
