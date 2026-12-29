@@ -84,7 +84,7 @@ export default function FoodPage() {
           </p>
           {source === "seed" ? (
             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-              seed 데이터
+              예시 데이터
             </span>
           ) : source === "kakao" ? (
             <span className="rounded-full bg-jeju-light px-2 py-0.5 text-[10px] font-medium text-jeju-dark">

@@ -31,6 +31,10 @@ models/
 models_jeju/
 results/*.png
 data/
+# 웹앱이 빌드 때 불러오는 예시 시드만 예외로 커밋한다
+!webapp/data/
+webapp/data/*
+!webapp/data/*.seed.json
 제주도_학습용데이터_*/
 
 # Secrets

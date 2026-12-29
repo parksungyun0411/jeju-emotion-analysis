@@ -1,0 +1,56 @@
+[
+  {
+    "id": "sample-restaurant-1",
+    "name": "예시 흑돼지 식당",
+    "category": "흑돼지",
+    "address": "제주시 (지어낸 예시 주소)",
+    "lat": 33.49,
+    "lng": 126.5,
+    "description": "화면 확인용으로 지어낸 식당입니다. 실제 가게가 아닙니다."
+  },
+  {
+    "id": "sample-restaurant-2",
+    "name": "예시 고기국수집",
+    "category": "국수",
+    "address": "제주시 (지어낸 예시 주소)",
+    "lat": 33.5,
+    "lng": 126.54,
+    "description": "화면 확인용으로 지어낸 식당입니다. 실제 가게가 아닙니다."
+  },
+  {
+    "id": "sample-restaurant-3",
+    "name": "예시 해물뚝배기집",
+    "category": "해산물",
+    "address": "제주시 애월읍 (지어낸 예시 주소)",
+    "lat": 33.45,
+    "lng": 126.34,
+    "description": "화면 확인용으로 지어낸 식당입니다. 실제 가게가 아닙니다."
+  },
+  {
+    "id": "sample-restaurant-4",
+    "name": "예시 당근 카페",
+    "category": "카페",
+    "address": "제주시 구좌읍 (지어낸 예시 주소)",
+    "lat": 33.52,
+    "lng": 126.83,
+    "description": "화면 확인용으로 지어낸 카페입니다. 실제 가게가 아닙니다."
+  },
+  {
+    "id": "sample-restaurant-5",
+    "name": "예시 갈치조림집",
+    "category": "해산물",
+    "address": "서귀포시 (지어낸 예시 주소)",
+    "lat": 33.26,
+    "lng": 126.55,
+    "description": "화면 확인용으로 지어낸 식당입니다. 실제 가게가 아닙니다."
+  },
+  {
+    "id": "sample-restaurant-6",
+    "name": "예시 감귤 디저트 카페",
+    "category": "카페",
+    "address": "서귀포시 남원읍 (지어낸 예시 주소)",
+    "lat": 33.3,
+    "lng": 126.7,
+    "description": "화면 확인용으로 지어낸 카페입니다. 실제 가게가 아닙니다."
+  }
+]
