@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUserId } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbReadFailed, prisma } from "@/lib/prisma";
 
 // GET /api/me/posts — 내 글 목록 (로그인 가드)
 export async function GET() {
@@ -23,6 +23,6 @@ export async function GET() {
     });
     return NextResponse.json({ posts });
   } catch {
-    return NextResponse.json({ posts: [] });
+    return dbReadFailed();
   }
 }

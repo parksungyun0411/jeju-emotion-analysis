@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUserId } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbReadFailed, prisma } from "@/lib/prisma";
 
 // GET /api/posts/[id] — 상세 (댓글, 로그인했으면 내 북마크 여부 포함)
 export async function GET(
@@ -31,6 +31,6 @@ export async function GET(
       })) > 0;
     return NextResponse.json({ post, bookmarked });
   } catch {
-    return NextResponse.json({ error: "DB 미준비" }, { status: 503 });
+    return dbReadFailed();
   }
 }

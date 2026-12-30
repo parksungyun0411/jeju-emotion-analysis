@@ -9,6 +9,7 @@ import type { Place } from "@/lib/types";
 export default function FoodPage() {
   const [places, setPlaces] = useState<Place[]>([]);
   const [source, setSource] = useState<string>("");
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Place | null>(null);
@@ -20,8 +21,11 @@ export default function FoodPage() {
       const data = await res.json();
       setPlaces(data.places ?? []);
       setSource(data.source ?? "");
+      setNotice(data.notice ?? null);
     } catch {
       setPlaces([]);
+      setSource("");
+      setNotice("네트워크 오류로 맛집을 불러오지 못했습니다.");
     }
     setLoading(false);
   }, []);
@@ -93,6 +97,10 @@ export default function FoodPage() {
           ) : null}
         </div>
 
+        {notice ? (
+          <p className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-700">{notice}</p>
+        ) : null}
+
         <ul className="space-y-2">
           {places.map((p) => (
             <li key={p.id}>
@@ -117,7 +125,7 @@ export default function FoodPage() {
           ))}
         </ul>
 
-        {!loading && places.length === 0 ? (
+        {!loading && source && places.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-400">
             검색 결과가 없습니다.
           </p>

@@ -32,6 +32,7 @@ export default function PostDetailPage({
   const { data: session } = useSession();
   const [post, setPost] = useState<PostDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [comment, setComment] = useState("");
   const [likeCount, setLikeCount] = useState(0);
   const [bookmarked, setBookmarked] = useState(false);
@@ -46,9 +47,11 @@ export default function PostDetailPage({
         setPost(data.post);
         setLikeCount(data.post.likeCount ?? data.post._count?.likes ?? 0);
         setBookmarked(data.bookmarked);
+      } else {
+        setError(data.error);
       }
     } catch {
-      /* noop */
+      setError("네트워크 오류로 글을 불러오지 못했습니다.");
     }
     setLoading(false);
   }, [id]);
@@ -110,7 +113,7 @@ export default function PostDetailPage({
       <div>
         <PageHeader title="게시글" />
         <div className="py-12 text-center">
-          <p className="text-sm text-slate-400">글을 찾을 수 없습니다.</p>
+          <p className="text-sm text-slate-400">{error}</p>
           <Link href="/community" className="mt-2 inline-block text-sm text-jeju">
             목록으로
           </Link>

@@ -3,13 +3,15 @@ import Anthropic from "@anthropic-ai/sdk";
 import seed from "@/data/attractions.seed.json";
 import { hasAccess, takeRateLimit } from "@/lib/guard";
 import { readJson } from "@/lib/request";
-import type { Attraction, RoutePlan, RoutePlanDay, RoutePlanStop } from "@/lib/types";
+import type { Attraction, RoutePlan, RoutePlanDay } from "@/lib/types";
 
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
 const MODEL = "claude-sonnet-5-6";
 
 const MAX_SPOTS = 10;
 const MAX_PREFS_LENGTH = 200;
+const MAX_DAYS = 7;
+const MAX_STOPS_PER_DAY = 20;
 const TRANSPORTS = ["렌터카", "대중교통", "도보"];
 
 const attractions = new Map((seed as Attraction[]).map((a) => [a.id, a]));
@@ -55,7 +57,7 @@ export async function POST(req: Request) {
   if (typeof prefs !== "string" || prefs.length > MAX_PREFS_LENGTH) {
     return badRequest(`취향은 ${MAX_PREFS_LENGTH}자까지 적을 수 있습니다.`);
   }
-  const days = Math.max(1, Math.min(7, Math.trunc(Number(body.days)) || 1));
+  const days = Math.max(1, Math.min(MAX_DAYS, Math.trunc(Number(body.days)) || 1));
 
   // 키 없으면 mock 일정 (가까운 곳끼리 이어 일수로 균등 분배).
   if (!ANTHROPIC_KEY) {
@@ -96,23 +98,8 @@ ${spotList}
 
     const textBlock = msg.content.find((b) => b.type === "text");
     const raw = textBlock && "text" in textBlock ? textBlock.text : "";
-    const jsonStr = extractJson(raw);
-    const parsed: unknown = JSON.parse(jsonStr);
-    if (!isRoutePlan(parsed)) throw new Error("응답에 days 나 stops 가 없습니다.");
-
-    // 좌표 보강 (이름 매칭).
-    const byName = new Map(spots.map((s) => [s.name, s]));
-    parsed.days.forEach((d) =>
-      d.stops.forEach((stop) => {
-        const match = byName.get(stop.name);
-        if (match) {
-          stop.lat = match.lat;
-          stop.lng = match.lng;
-        }
-      })
-    );
-
-    return NextResponse.json({ ...parsed, mock: false });
+    const plan = parseRoutePlan(JSON.parse(extractJson(raw)), spots);
+    return NextResponse.json({ ...plan, mock: false });
   } catch (cause) {
     // Claude 실패 시에도 mock 으로 graceful degradation. 원인은 서버 로그에만 남긴다.
     console.error("AI 일정 생성 실패:", cause instanceof Error ? cause.message : cause);
@@ -123,18 +110,50 @@ ${spotList}
   }
 }
 
-// 화면이 바로 그릴 수 있는 모양인지 본다.
-function isRoutePlan(value: unknown): value is RoutePlan {
-  const days = (value as Partial<RoutePlan> | null)?.days;
-  return (
-    Array.isArray(days) &&
-    days.length > 0 &&
-    days.every(
-      (d) => Array.isArray(d?.stops) && d.stops.every((s: unknown) =>
-        typeof (s as Partial<RoutePlanStop> | null)?.name === "string"
-      )
-    )
-  );
+// Claude 의 답에서 화면이 쓰는 필드만 타입과 길이를 확인해 옮긴다. 하나라도 어긋나면 예외를 낸다.
+// 좌표는 답에 있어도 쓰지 않고, 고른 장소와 이름이 같을 때 시드의 값을 붙인다.
+function parseRoutePlan(value: unknown, spots: Attraction[]): RoutePlan {
+  const byName = new Map(spots.map((s) => [s.name, s]));
+  const { summary, days } = asObject(value);
+  if (!Array.isArray(days) || days.length === 0 || days.length > MAX_DAYS) throw invalid("days");
+  return {
+    summary: optionalText(summary, 500, "summary") ?? "",
+    days: days.map((d: unknown, i): RoutePlanDay => {
+      const { title, stops } = asObject(d);
+      if (!Array.isArray(stops) || stops.length > MAX_STOPS_PER_DAY) throw invalid("stops");
+      return {
+        day: i + 1,
+        title: optionalText(title, 100, "title"),
+        stops: stops.map((s: unknown) => {
+          const stop = asObject(s);
+          const name = optionalText(stop.name, 100, "name");
+          if (!name) throw invalid("name");
+          return {
+            name,
+            lat: byName.get(name)?.lat,
+            lng: byName.get(name)?.lng,
+            time: optionalText(stop.time, 50, "time"),
+            note: optionalText(stop.note, 500, "note"),
+          };
+        }),
+      };
+    }),
+  };
+}
+
+function asObject(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null) throw invalid("JSON");
+  return value as Record<string, unknown>;
+}
+
+function optionalText(value: unknown, maxLength: number, field: string): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string" || value.length > maxLength) throw invalid(field);
+  return value;
+}
+
+function invalid(field: string) {
+  return new Error(`Claude 응답의 ${field} 모양이 다릅니다.`);
 }
 
 function mockPlan(

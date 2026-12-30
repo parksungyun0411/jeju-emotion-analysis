@@ -22,6 +22,7 @@ export default function CommunityPage() {
   const [category, setCategory] = useState<string>("전체");
   const [posts, setPosts] = useState<PostListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (cat: string) => {
     setLoading(true);
@@ -29,8 +30,10 @@ export default function CommunityPage() {
       const res = await fetch(`/api/posts?category=${encodeURIComponent(cat)}`);
       const data = await res.json();
       setPosts(data.posts ?? []);
+      setError(data.error ?? null);
     } catch {
       setPosts([]);
+      setError("네트워크 오류로 글을 불러오지 못했습니다.");
     }
     setLoading(false);
   }, []);
@@ -60,6 +63,8 @@ export default function CommunityPage() {
       <div className="p-3">
         {loading ? (
           <p className="py-8 text-center text-sm text-slate-400">불러오는 중…</p>
+        ) : error ? (
+          <p className="py-12 text-center text-sm text-slate-400">{error}</p>
         ) : posts.length === 0 ? (
           <div className="py-12 text-center">
             <p className="text-sm text-slate-400">아직 글이 없습니다.</p>

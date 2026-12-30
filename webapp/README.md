@@ -64,8 +64,9 @@ npm test        # 빌드한 앱을 외부 키 없이 띄워 확인 (먼저 build
 
 `npm test`는 임시 SQLite로 서버를 띄워 화면 열림, 예시 데이터 폴백, 일정 나누기, Claude 응답 처리(가짜 서버),
 여행경로의 접근 코드와 호출 제한, 잘못된 입력에 대한 400·404·413, ML 서비스가 없을 때의 503, 비로그인 401,
-글·댓글·좋아요·북마크 저장을 확인합니다. 카카오 로그인과 로그아웃은 가짜 카카오 서버로 확인하고, 실제 Google·Kakao
-서버와는 확인하지 않았습니다. GitHub Actions도 같은 빌드와 테스트를 돌립니다.
+글·댓글·좋아요·북마크 저장, DB를 읽지 못할 때의 503을 확인합니다. 카카오 로그인·로그아웃과 장소 검색은 가짜 카카오
+서버로 확인하고, 실제 Google·Kakao 서버와는 확인하지 않았습니다. 화면 컴포넌트의 자동 테스트는 없습니다.
+GitHub Actions도 같은 빌드와 테스트를 돌립니다.
 
 ## 환경변수 (`.env.example` 참고)
 
@@ -73,7 +74,7 @@ npm test        # 빌드한 앱을 외부 키 없이 띄워 확인 (먼저 build
 |----|------|---------|
 | `ML_SERVICE_URL` | 탭1 번역/감정 FastAPI 베이스 URL | 기본 `http://127.0.0.1:8000`, 미응답 시 연결 안내 |
 | `NEXT_PUBLIC_KAKAO_MAP_JS_KEY` | Kakao 지도 JS SDK (브라우저) | 지도 placeholder, 목록은 동작 |
-| `KAKAO_REST_API_KEY` | Kakao Local 장소 검색 (서버) | `data/restaurants.seed.json`의 지어낸 예시 목록 |
+| `KAKAO_REST_API_KEY` | Kakao Local 장소 검색 (서버) | `data/restaurants.seed.json`의 지어낸 예시 목록. 키가 있어도 검색에 실패하면 같은 목록을 안내와 함께 보여 줌 |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | NextAuth Google 로그인 | Google 버튼을 숨김 |
 | `KAKAO_CLIENT_ID` / `KAKAO_CLIENT_SECRET` | NextAuth Kakao 로그인 | Kakao 버튼을 숨김 |
 | `NEXTAUTH_SECRET` / `NEXTAUTH_URL` | NextAuth 세션 | 로그인 불가(안내 표시), 글 목록과 상세만 열람 |

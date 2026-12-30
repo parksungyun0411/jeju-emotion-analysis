@@ -39,12 +39,11 @@ export async function GET(req: Request) {
       }
     );
 
-    if (!res.ok) {
-      return NextResponse.json({ source: "seed", places: filterSeed(query, category) });
-    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
     const data = await res.json();
-    const places: Place[] = (data.documents ?? []).map(
+    if (!Array.isArray(data.documents)) throw new Error("응답에 documents 가 없습니다.");
+    const places: Place[] = data.documents.map(
       (d: KakaoDoc): Place => ({
         id: d.id,
         name: d.place_name,
@@ -58,8 +57,14 @@ export async function GET(req: Request) {
     );
 
     return NextResponse.json({ source: "kakao", places });
-  } catch {
-    return NextResponse.json({ source: "seed", places: filterSeed(query, category) });
+  } catch (cause) {
+    // 원인은 서버 로그에만 남기고, 화면에는 예시로 바꿨다고 알린다.
+    console.error("카카오 장소 검색 실패:", cause);
+    return NextResponse.json({
+      source: "seed",
+      places: filterSeed(query, category),
+      notice: "카카오 검색에 실패해 지어낸 예시 목록을 대신 보여 드립니다. 잠시 뒤 다시 시도해 주세요.",
+    });
   }
 }
 

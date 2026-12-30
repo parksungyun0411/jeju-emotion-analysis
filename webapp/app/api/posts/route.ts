@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUserId } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbReadFailed, prisma } from "@/lib/prisma";
 import { readJson } from "@/lib/request";
 import { POST_CATEGORIES } from "@/lib/types";
 
@@ -24,8 +24,7 @@ export async function GET(req: Request) {
     });
     return NextResponse.json({ posts });
   } catch {
-    // DB 미마이그레이션 등.
-    return NextResponse.json({ posts: [], error: "DB 미준비" });
+    return dbReadFailed();
   }
 }
 

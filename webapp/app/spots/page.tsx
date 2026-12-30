@@ -9,6 +9,9 @@ import type { Attraction, RoutePlan } from "@/lib/types";
 const CATEGORIES = ["전체", "자연", "문화", "체험", "포토"] as const;
 const ACCESS_CODE_KEY = "tamna:route-access-code";
 
+// AI 가 쓴 값은 문자열일 때만 그린다. 객체를 그리면 React 가 예외를 내 화면 전체가 멈춘다.
+const text = (value: unknown) => (typeof value === "string" ? value : null);
+
 export default function SpotsPage() {
   const [attractions, setAttractions] = useState<Attraction[]>([]);
   const [category, setCategory] = useState<string>("전체");
@@ -159,11 +162,11 @@ export default function SpotsPage() {
           {plan.notice ? (
             <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-700">{plan.notice}</p>
           ) : null}
-          <p className="text-sm text-slate-600">{plan.summary}</p>
+          <p className="text-sm text-slate-600">{text(plan.summary)}</p>
           {plan.days.map((d) => (
             <div key={d.day} className="rounded-xl bg-white p-3 shadow-sm">
               <p className="mb-2 font-semibold text-jeju-dark">
-                {d.title || `${d.day}일차`}
+                {text(d.title) || `${d.day}일차`}
               </p>
               <ol className="space-y-2">
                 {d.stops.map((s, i) => (
@@ -173,13 +176,13 @@ export default function SpotsPage() {
                     </span>
                     <div>
                       <p className="font-medium text-slate-800">
-                        {s.name}
-                        {s.time ? (
-                          <span className="ml-1 text-xs text-slate-400">{s.time}</span>
+                        {text(s.name)}
+                        {text(s.time) ? (
+                          <span className="ml-1 text-xs text-slate-400">{text(s.time)}</span>
                         ) : null}
                       </p>
-                      {s.note ? (
-                        <p className="text-xs text-slate-500">{s.note}</p>
+                      {text(s.note) ? (
+                        <p className="text-xs text-slate-500">{text(s.note)}</p>
                       ) : null}
                     </div>
                   </li>

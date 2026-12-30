@@ -26,22 +26,25 @@ export default function MyPage() {
   const [myPosts, setMyPosts] = useState<MyPost[]>([]);
   const [myComments, setMyComments] = useState<MyComment[]>([]);
   const [bookmarks, setBookmarks] = useState<MyPost[]>([]);
+  const [failed, setFailed] = useState<string[]>([]);
 
   useEffect(() => {
     if (!session?.user) return;
-    fetch("/api/me/posts")
-      .then((r) => r.json())
-      .then((d) => setMyPosts(d.posts ?? []))
-      .catch(() => setMyPosts([]));
-    fetch("/api/me/comments")
-      .then((r) => r.json())
-      .then((d) => setMyComments(d.comments ?? []))
-      .catch(() => setMyComments([]));
-    fetch("/api/me/bookmarks")
-      .then((r) => r.json())
-      .then((d) => setBookmarks(d.posts ?? []))
-      .catch(() => setBookmarks([]));
+    setFailed([]);
+    const load = (name: string, apply: (data: { posts: MyPost[]; comments: MyComment[] }) => void) =>
+      fetch(`/api/me/${name}`)
+        .then(async (r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          apply(await r.json());
+        })
+        .catch(() => setFailed((names) => [...names, name]));
+    load("posts", (d) => setMyPosts(d.posts));
+    load("comments", (d) => setMyComments(d.comments));
+    load("bookmarks", (d) => setBookmarks(d.posts));
   }, [session]);
+
+  const emptyText = (name: string, text: string) =>
+    failed.includes(name) ? "불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요." : text;
 
   return (
     <div>
@@ -61,14 +64,14 @@ export default function MyPage() {
           <>
             <section>
               <h2 className="mb-2 text-sm font-semibold text-slate-600">내 글</h2>
-              <PostList posts={myPosts} empty="아직 작성한 글이 없습니다." />
+              <PostList posts={myPosts} empty={emptyText("posts", "아직 작성한 글이 없습니다.")} />
             </section>
 
             <section>
               <h2 className="mb-2 text-sm font-semibold text-slate-600">내 댓글</h2>
               {myComments.length === 0 ? (
                 <p className="rounded-xl bg-white p-4 text-center text-sm text-slate-400 shadow-sm">
-                  아직 작성한 댓글이 없습니다.
+                  {emptyText("comments", "아직 작성한 댓글이 없습니다.")}
                 </p>
               ) : (
                 <ul className="space-y-2">
@@ -91,7 +94,7 @@ export default function MyPage() {
 
             <section>
               <h2 className="mb-2 text-sm font-semibold text-slate-600">북마크한 글</h2>
-              <PostList posts={bookmarks} empty="아직 북마크한 글이 없습니다." />
+              <PostList posts={bookmarks} empty={emptyText("bookmarks", "아직 북마크한 글이 없습니다.")} />
             </section>
           </>
         ) : null}

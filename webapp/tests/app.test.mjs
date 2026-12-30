@@ -42,7 +42,8 @@ const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
 let keyless; // 키가 하나도 없는 서버
 let withLogin; // 가짜 OAuth 키와 시크릿, 가짜 Claude 서버 주소를 넣은 서버
 let withCode; // 가짜 Claude 서버 주소와 접근 코드, 호출 제한 3회를 넣은 서버
-let withKakao; // 카카오 로그인 서버 대신 가짜 서버에 붙는 서버
+let withKakao; // 카카오 로그인과 장소 검색 서버 대신 가짜 서버에 붙는 서버
+const logs = {}; // 서버 주소별로 모은 출력
 
 // Claude API 자리에 세우는 가짜 서버. 받은 요청을 남기고 claudeReply 를 그대로 돌려준다.
 const claudeRequests = [];
@@ -55,9 +56,14 @@ const fakeClaude = createHttpServer(async (req, res) => {
   res.end(JSON.stringify(claudeReply.body));
 });
 
-// 카카오 로그인 서버 자리에 세우는 가짜 서버. 실제 카카오 응답으로는 확인하지 않았다.
+// 카카오 로그인과 장소 검색 서버 자리에 세우는 가짜 서버. 실제 카카오 응답으로는 확인하지 않았다.
 const kakaoRequests = [];
+let kakaoPlaces;
 const fakeKakao = createHttpServer(async (req, res) => {
+  if (req.url.startsWith("/v2/local/search/keyword.json?")) {
+    res.writeHead(kakaoPlaces.status, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify(kakaoPlaces.body));
+  }
   let raw = "";
   for await (const chunk of req) raw += chunk;
   kakaoRequests.push({
@@ -93,8 +99,12 @@ async function startApp(env) {
   const child = spawn(
     process.execPath,
     ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)],
-    { cwd: ROOT, env: { ...noKeys, NEXTAUTH_URL: base, ...env }, stdio: "ignore" }
+    { cwd: ROOT, env: { ...noKeys, NEXTAUTH_URL: base, ...env }, stdio: ["ignore", "pipe", "pipe"] }
   );
+  logs[base] = "";
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.setEncoding("utf8").on("data", (chunk) => (logs[base] += chunk));
+  }
   servers.push(child);
   for (let i = 0; i < 120; i++) {
     assert.equal(child.exitCode, null, "next start 가 바로 끝났다. 먼저 npm run build 를 돌려야 한다.");
@@ -106,6 +116,11 @@ async function startApp(env) {
     }
   }
   throw new Error("서버가 60초 안에 뜨지 않았다.");
+}
+
+async function waitForLog(base, pattern) {
+  for (let i = 0; i < 20 && !pattern.test(logs[base]); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.match(logs[base], pattern);
 }
 
 async function call(url, { method = "GET", body, cookie, headers } = {}) {
@@ -157,6 +172,7 @@ before(async () => {
   withKakao = await startApp({
     KAKAO_CLIENT_ID: "fake-id",
     KAKAO_CLIENT_SECRET: "fake-secret",
+    KAKAO_REST_API_KEY: "fake-rest-key",
     NEXTAUTH_SECRET: "test-only",
     FAKE_KAKAO_URL: `http://127.0.0.1:${fakeKakao.address().port}`,
     NODE_OPTIONS: `--require ${JSON.stringify(join(import.meta.dirname, "fake-kakao.cjs"))}`,
@@ -198,6 +214,28 @@ test("맛집은 시드로 답하고 검색어로 거른다", async () => {
   const noodles = await call(`${keyless}/api/places?query=${encodeURIComponent("국수")}`);
   assert.deepEqual(noodles.data.places, restaurants.filter((r) => r.name.includes("국수")));
   assert.equal(noodles.data.places.length, 1);
+});
+
+test("카카오 검색 결과를 쓰고, 실패하면 예시 목록과 안내를 주며 원인을 서버 로그에 남긴다", async () => {
+  const search = () => call(`${withKakao}/api/places?query=${encodeURIComponent("국수")}`);
+  const found = { id: "1", place_name: "가짜 국수", address_name: "가짜 주소", x: "126.5", y: "33.5" };
+  kakaoPlaces = { status: 200, body: { documents: [found] } };
+  assert.deepEqual((await search()).data, {
+    source: "kakao",
+    places: [{ id: "1", name: "가짜 국수", category: "음식점", address: "가짜 주소", lat: 33.5, lng: 126.5 }],
+  });
+
+  for (const reply of [{ status: 401, body: {} }, { status: 200, body: {} }]) {
+    kakaoPlaces = reply;
+    logs[withKakao] = "";
+    const { status, data } = await search();
+    assert.equal(status, 200);
+    assert.equal(data.source, "seed");
+    assert.deepEqual(data.places, restaurants.filter((r) => r.name.includes("국수")));
+    assert.match(String(data.notice), /카카오 검색에 실패/);
+    await waitForLog(withKakao, /카카오 장소 검색 실패/);
+    assert.ok(!logs[withKakao].includes("fake-rest-key"));
+  }
 });
 
 test("명소는 카테고리로 거른다", async () => {
@@ -294,6 +332,7 @@ test("Claude 요청이 실패하면 다시 부르지 않고, 실패했다는 안
 
 test("Claude 가 준 일정의 모양이 다르면 예시 일정으로 대신한다", async () => {
   const stop = { name: "예시 오름" };
+  let asked = 0; // 호출 제한(IP 마다 10회)에 걸리지 않게 IP 를 나눈다.
   for (const reply of [
     null,
     { summary: "요약" },
@@ -303,18 +342,55 @@ test("Claude 가 준 일정의 모양이 다르면 예시 일정으로 대신한
     { summary: "요약", days: [{ day: 1, stops: [stop] }, { day: 2 }] },
     { summary: "요약", days: [{ day: 1, stops: [null] }] },
     { summary: "요약", days: [{ day: 1, stops: [{ time: "오전" }] }] },
+    { summary: { ko: "요약" }, days: [{ day: 1, stops: [stop] }] },
+    { summary: "가".repeat(501), days: [{ day: 1, stops: [stop] }] },
+    { summary: "요약", days: Array(8).fill({ day: 1, stops: [stop] }) },
+    { summary: "요약", days: [{ day: 1, title: ["첫날"], stops: [stop] }] },
+    { summary: "요약", days: [{ day: 1, stops: Array(21).fill(stop) }] },
+    { summary: "요약", days: [{ day: 1, stops: [{ name: "가".repeat(101) }] }] },
+    { summary: "요약", days: [{ day: 1, stops: [{ ...stop, time: 9 }] }] },
+    { summary: "요약", days: [{ day: 1, stops: [{ ...stop, note: { ko: "팁" } }] }] },
   ]) {
     claudeReply = claudeMessage(JSON.stringify(reply));
     const { status, data } = await askRoute(
       withLogin,
       { spotIds: ["sample-attraction-1"] },
-      "192.0.2.4"
+      `192.0.2.${20 + (asked++ % 2)}`
     );
     assert.equal(status, 200);
-    assert.equal(data.mock, true, JSON.stringify(reply));
+    assert.equal(data.mock, true, JSON.stringify(reply).slice(0, 80));
     assert.match(data.notice, /만들지 못해/);
     assert.deepEqual(data.days.map((d) => d.stops.map((s) => s.name)), [["예시 오름"]]);
   }
+});
+
+test("Claude 가 준 일정에서 모르는 필드와 좌표는 버리고, 비워 둔 필드는 받는다", async () => {
+  claudeReply = claudeMessage(
+    JSON.stringify({
+      summary: null,
+      notice: { ko: "안내" },
+      mock: "아니오",
+      days: [
+        {
+          day: { n: 1 },
+          title: null,
+          weather: {},
+          stops: [
+            { name: "예시 오름", lat: 1, lng: 2, note: null, link: "https://example.com" },
+            { name: "목록에 없는 곳", lat: 1, lng: 2, time: "저녁" },
+          ],
+        },
+      ],
+    })
+  );
+  const { data } = await askRoute(withLogin, { spotIds: ["sample-attraction-1"] }, "192.0.2.22");
+  assert.deepEqual(data, {
+    summary: "",
+    days: [
+      { day: 1, stops: [{ name: "예시 오름", lat: 33.47, lng: 126.8 }, { name: "목록에 없는 곳", time: "저녁" }] },
+    ],
+    mock: false,
+  });
 });
 
 test("여행경로 요청의 장소, 이동수단, 취향, 본문 크기를 검사하고 어긋나면 Claude 를 부르지 않는다", async () => {
@@ -527,6 +603,29 @@ test("좋아요와 북마크를 한꺼번에 여러 번 보내도 오류 없이 
     const bookmarks = await atOnce("/api/bookmarks", { targetType: "post", targetId: id });
     assert.deepEqual(bookmarks.map((r) => r.status), Array(6).fill(200));
   }
+});
+
+test("DB 를 읽지 못하면 빈 목록이 아니라 503 을 주고 원인을 서버 로그에 남긴다", async () => {
+  const cookie = await login("unlucky");
+  const send = (path, body) => call(withLogin + path, { method: "POST", cookie, body });
+  const { id } = (await send("/api/posts", { title: "제목", body: "내용" })).data.post;
+  await send(`/api/posts/${id}/comments`, { body: "댓글" });
+  await send("/api/bookmarks", { targetType: "post", targetId: id });
+
+  const paths = ["/api/posts", `/api/posts/${id}`, "/api/me/posts", "/api/me/comments", "/api/me/bookmarks"];
+  await prisma.$executeRawUnsafe('ALTER TABLE "Post" RENAME TO "PostAway"');
+  try {
+    for (const path of paths) {
+      logs[withLogin] = "";
+      const { status, data } = await call(withLogin + path, { cookie });
+      assert.equal(status, 503, path);
+      assert.match(data.error, /불러오지 못했습니다/);
+      await waitForLog(withLogin, /PostAway|main\.Post/);
+    }
+  } finally {
+    await prisma.$executeRawUnsafe('ALTER TABLE "PostAway" RENAME TO "Post"');
+  }
+  for (const path of paths) assert.equal((await call(withLogin + path, { cookie })).status, 200, path);
 });
 
 test("북마크는 있는 커뮤니티 글만 받는다", async () => {
