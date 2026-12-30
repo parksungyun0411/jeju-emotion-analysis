@@ -104,6 +104,13 @@ npm test        # 빌드한 앱을 외부 키 없이 띄워 확인 (먼저 build
 번역·감정 API와 ML 서비스에는 로그인이나 호출 제한이 없습니다. 유료 API는 부르지 않지만 모델을 올려 공개하면 서버
 자원을 누구나 쓸 수 있습니다.
 
+## 의존성 보안 메모
+
+`package.json`의 `overrides`는 Next.js, next-auth, Prisma가 옛 버전으로 고정한 `postcss`, `@auth/core`, `effect`를 패치된
+버전으로 바꿉니다. 2026-12-30 기준 `npm audit`에는 높음 3건(`deepmerge-ts`와 이를 쓰는 `@prisma/config`, `prisma`)이
+남습니다. 고친 버전이 `deepmerge-ts` 8이라 주 버전이 달라 올리지 않았습니다. Prisma 명령이 설정 파일을 읽을 때만 쓰는
+패키지로, 빌드한 서버 코드에는 들어 있지 않습니다.
+
 ## 디렉토리
 
 ```
