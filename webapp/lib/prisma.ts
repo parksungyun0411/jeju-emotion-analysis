@@ -22,6 +22,14 @@ export function dbReadFailed() {
   );
 }
 
+/** DB 에 저장하지 못했을 때의 응답. 원인은 마찬가지로 Prisma 가 서버 로그에 남긴다. */
+export function dbWriteFailed() {
+  return NextResponse.json(
+    { error: "저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요." },
+    { status: 503 }
+  );
+}
+
 /** 겹친 요청이 먼저 만들었거나(P2002) 먼저 지워서(P2025) 난 오류인지. */
 export function isAlreadyToggled(cause: unknown): boolean {
   return (

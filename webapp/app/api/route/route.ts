@@ -12,6 +12,8 @@ const MAX_SPOTS = 10;
 const MAX_PREFS_LENGTH = 200;
 const MAX_DAYS = 7;
 const MAX_STOPS_PER_DAY = 20;
+// SDK 기본값은 10분이라, Claude 가 답하지 않으면 화면이 그동안 멈춰 있는다.
+const CLAUDE_TIMEOUT_MS = 90_000;
 const TRANSPORTS = ["렌터카", "대중교통", "도보"];
 
 const attractions = new Map((seed as Attraction[]).map((a) => [a.id, a]));
@@ -69,7 +71,7 @@ export async function POST(req: Request) {
 
   try {
     // 요청 하나가 유료 호출 여러 번이 되지 않도록 SDK 의 자동 재시도를 끈다.
-    const client = new Anthropic({ apiKey: ANTHROPIC_KEY, maxRetries: 0 });
+    const client = new Anthropic({ apiKey: ANTHROPIC_KEY, maxRetries: 0, timeout: CLAUDE_TIMEOUT_MS });
     const spotList = spots
       .map((s) => `- ${s.name} (${s.category}, ${s.address})`)
       .join("\n");

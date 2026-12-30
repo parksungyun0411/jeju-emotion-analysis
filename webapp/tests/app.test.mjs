@@ -43,15 +43,17 @@ let keyless; // 키가 하나도 없는 서버
 let withLogin; // 가짜 OAuth 키와 시크릿, 가짜 Claude 서버 주소를 넣은 서버
 let withCode; // 가짜 Claude 서버 주소와 접근 코드, 호출 제한 3회를 넣은 서버
 let withKakao; // 카카오 로그인과 장소 검색 서버 대신 가짜 서버에 붙는 서버
+let impatient; // 가짜 Claude 서버 주소를 넣고 긴 대기를 줄인 서버
 const logs = {}; // 서버 주소별로 모은 출력
 
-// Claude API 자리에 세우는 가짜 서버. 받은 요청을 남기고 claudeReply 를 그대로 돌려준다.
+// Claude API 자리에 세우는 가짜 서버. 받은 요청을 남기고 claudeReply 를 그대로 돌려준다. null 이면 답하지 않는다.
 const claudeRequests = [];
 let claudeReply;
 const fakeClaude = createHttpServer(async (req, res) => {
   let raw = "";
   for await (const chunk of req) raw += chunk;
   claudeRequests.push(JSON.parse(raw));
+  if (!claudeReply) return;
   res.writeHead(claudeReply.status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(claudeReply.body));
 });
@@ -168,6 +170,10 @@ before(async () => {
     NEXTAUTH_SECRET: "test-only",
   });
   withCode = await startApp({ ...claudeEnv, ROUTE_ACCESS_CODE: "여행 코드 7", ROUTE_RATE_LIMIT: "3" });
+  impatient = await startApp({
+    ...claudeEnv,
+    NODE_OPTIONS: `--require ${JSON.stringify(join(import.meta.dirname, "short-timeout.cjs"))}`,
+  });
   await new Promise((resolve) => fakeKakao.listen(0, "127.0.0.1", resolve));
   withKakao = await startApp({
     KAKAO_CLIENT_ID: "fake-id",
@@ -206,6 +212,11 @@ test("키가 없어도 모든 화면이 열린다", async () => {
     assert.equal(res.status, 200, path);
     assert.match(await res.text(), /탐라\(Tamna\)/);
   }
+});
+
+test("화면 확대를 막지 않는다", async () => {
+  const [viewport] = (await (await fetch(keyless)).text()).match(/<meta name="viewport"[^>]*>/);
+  assert.doesNotMatch(viewport, /maximum-scale|user-scalable/);
 });
 
 test("맛집은 시드로 답하고 검색어로 거른다", async () => {
@@ -328,6 +339,16 @@ test("Claude 요청이 실패하면 다시 부르지 않고, 실패했다는 안
     assert.doesNotMatch(data.notice + data.summary, /ANTHROPIC_API_KEY/);
     assert.equal(claudeRequests.length, 1);
   }
+});
+
+test("Claude 가 답하지 않으면 정한 시간 뒤에 끊고 예시 일정을 준다", { timeout: 20_000 }, async () => {
+  claudeRequests.length = 0;
+  claudeReply = null;
+  const { status, data } = await askRoute(impatient, { spotIds: ["sample-attraction-1"] }, "192.0.2.7");
+  assert.equal(status, 200);
+  assert.equal(data.mock, true);
+  assert.match(data.notice, /만들지 못해/);
+  assert.equal(claudeRequests.length, 1);
 });
 
 test("Claude 가 준 일정의 모양이 다르면 예시 일정으로 대신한다", async () => {
@@ -626,6 +647,56 @@ test("DB 를 읽지 못하면 빈 목록이 아니라 503 을 주고 원인을 �
     await prisma.$executeRawUnsafe('ALTER TABLE "PostAway" RENAME TO "Post"');
   }
   for (const path of paths) assert.equal((await call(withLogin + path, { cookie })).status, 200, path);
+});
+
+test("DB 에 저장하지 못하면 503 과 안내를 주고 저장된 것은 그대로 둔다", async () => {
+  const cookie = await login("unsaved");
+  const send = (path, body) => call(withLogin + path, { method: "POST", cookie, body });
+  const { id } = (await send("/api/posts", { title: "제목", body: "내용" })).data.post;
+  const writes = [
+    ["Post", "/api/posts", { title: "제목", body: "내용" }],
+    ["Post", `/api/posts/${id}/comments`, { body: "댓글" }],
+    ["Comment", `/api/posts/${id}/comments`, { body: "댓글" }],
+    ["Like", `/api/posts/${id}/like`, {}],
+    ["Bookmark", "/api/bookmarks", { targetType: "post", targetId: id }],
+  ];
+  for (const [table, path, body] of writes) {
+    await prisma.$executeRawUnsafe(`ALTER TABLE "${table}" RENAME TO "${table}Away"`);
+    try {
+      const { status, data } = await send(path, body);
+      assert.equal(status, 503, `${table} ${path}`);
+      assert.match(data.error, /저장하지 못했습니다/);
+    } finally {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "${table}Away" RENAME TO "${table}"`);
+    }
+  }
+  const post = await prisma.post.findUnique({ where: { id }, include: { comments: true, likes: true } });
+  assert.deepEqual([post.likeCount, post.likes, post.comments], [0, [], []]);
+});
+
+test("세션을 읽지 못하면 로그인하지 않은 것으로 보지 않고 503 을 준다", async () => {
+  const cookie = await login("forgotten");
+  const { id } = (await call(`${withLogin}/api/posts`, { method: "POST", cookie, body: { title: "제목", body: "내용" } }))
+    .data.post;
+  const reads = ["/api/me/posts", "/api/me/comments", "/api/me/bookmarks", `/api/posts/${id}`];
+  const writes = ["/api/posts", `/api/posts/${id}/comments`, `/api/posts/${id}/like`, "/api/bookmarks"];
+  await prisma.$executeRawUnsafe('ALTER TABLE "Session" RENAME TO "SessionAway"');
+  try {
+    for (const path of [...reads, ...writes]) {
+      const method = writes.includes(path) ? "POST" : "GET";
+      const { status, data } = await call(withLogin + path, { method, cookie, body: method === "POST" ? {} : undefined });
+      assert.equal(status, 503, path);
+      assert.match(data.error, /잠시 뒤 다시 시도/);
+    }
+    // 세션 쿠키가 없는 사람에게는 세션을 읽을 필요가 없다.
+    assert.equal((await call(`${withLogin}/api/me/posts`)).status, 401);
+    assert.equal((await call(`${withLogin}/api/posts/${id}`)).status, 200);
+  } finally {
+    await prisma.$executeRawUnsafe('ALTER TABLE "SessionAway" RENAME TO "Session"');
+  }
+  assert.equal((await call(`${withLogin}/api/me/posts`, { cookie })).status, 200);
+  const expired = "next-auth.session-token=없는-세션";
+  assert.equal((await call(`${withLogin}/api/me/posts`, { cookie: encodeURI(expired) })).status, 401);
 });
 
 test("북마크는 있는 커뮤니티 글만 받는다", async () => {
