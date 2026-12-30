@@ -82,7 +82,7 @@ GitHub Actions도 같은 빌드와 테스트를 돌립니다.
 | `ANTHROPIC_API_KEY` | AI 여행경로(Claude) | 가까운 곳끼리 이어 일수로 나눈 예시 일정 |
 | `ROUTE_ACCESS_CODE` | 여행경로 API의 접근 코드 | 누구나 호출할 수 있음. [배포할 때](#배포할-때) 참고 |
 | `ROUTE_RATE_LIMIT` | 여행경로 요청을 IP마다 10분에 몇 번까지 받을지 | 10번 |
-| `DATABASE_URL` | Prisma (dev: SQLite, `file:./dev.db`) | 기본값 없음. 글 목록이 비고 Prisma 명령이 실패 |
+| `DATABASE_URL` | Prisma (dev: SQLite, `file:./dev.db`) | 기본값 없음. 글 목록 자리에 오류 안내가 나오고 Prisma 명령이 실패 |
 
 ## 배포할 때
 
