@@ -30,8 +30,10 @@
   // ── 방향 토글 ──
   dirButtons.forEach(function (btn) {
     btn.addEventListener("click", function () {
-      dirButtons.forEach(function (b) { b.classList.remove("active"); });
-      btn.classList.add("active");
+      dirButtons.forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
       direction = btn.dataset.dir;
       input.placeholder =
         direction === "j2s" ? "제주어 문장을 입력하세요…" : "표준어 문장을 입력하세요…";
@@ -71,6 +73,7 @@
     wrap.className = "msg msg-bot";
     const bubble = document.createElement("div");
     bubble.className = "bubble error";
+    bubble.setAttribute("role", "alert");
     bubble.textContent = text;
     wrap.appendChild(bubble);
     chat.appendChild(wrap);
@@ -105,7 +108,8 @@
     return block;
   }
 
-  function addBotMessage(data) {
+  // sentDirection: 보낼 때의 방향. 답을 기다리는 사이에 토글을 바꿨을 수 있다.
+  function addBotMessage(data, sentDirection) {
     const wrap = document.createElement("div");
     wrap.className = "msg msg-bot";
     const bubble = document.createElement("div");
@@ -113,7 +117,7 @@
 
     const tag = document.createElement("div");
     tag.className = "source-tag";
-    tag.textContent = DIR_LABEL[direction] || "";
+    tag.textContent = DIR_LABEL[sentDirection];
     bubble.appendChild(tag);
 
     const text = document.createElement("div");
@@ -122,6 +126,11 @@
 
     if (data.emotion) {
       bubble.appendChild(buildEmotionBlock(data.emotion));
+    } else if (sentDirection === "j2s") {
+      const note = document.createElement("div");
+      note.className = "source-tag";
+      note.textContent = "감정은 분석하지 못했습니다.";
+      bubble.appendChild(note);
     }
 
     wrap.appendChild(bubble);
@@ -132,12 +141,13 @@
   // ── 전송 ──
   async function send(text) {
     sendBtn.disabled = true;
+    const sentDirection = direction;
     const typing = addTyping();
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text, direction: direction }),
+        body: JSON.stringify({ text: text, direction: sentDirection }),
       });
       typing.remove();
       if (!res.ok) {
@@ -153,10 +163,10 @@
         return;
       }
       const data = await res.json();
-      addBotMessage(data);
+      addBotMessage(data, sentDirection);
     } catch (e) {
       typing.remove();
-      addErrorMessage("서버에 연결할 수 없습니다: " + e.message);
+      addErrorMessage("서버의 답을 받지 못했습니다: " + e.message);
     } finally {
       sendBtn.disabled = false;
       input.focus();

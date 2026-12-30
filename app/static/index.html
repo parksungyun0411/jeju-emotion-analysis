@@ -14,7 +14,7 @@
       <div id="status" class="status-bar" aria-live="polite"></div>
     </header>
 
-    <main id="chat" class="chat" aria-live="polite">
+    <main id="chat" class="chat" aria-live="polite" tabindex="0" aria-label="대화">
       <div class="msg msg-bot">
         <div class="bubble">
           안녕하수과! 제주어 문장을 입력하민 표준어로 옮기곡 감정을 알려드립주.
@@ -23,10 +23,10 @@
       </div>
     </main>
 
-    <form id="composer" class="composer" autocomplete="off">
+    <form id="composer" class="composer" autocomplete="off" aria-label="문장 보내기">
       <div class="direction-toggle" role="group" aria-label="번역 방향">
-        <button type="button" class="dir-btn active" data-dir="j2s">제주어 → 표준어</button>
-        <button type="button" class="dir-btn" data-dir="s2j">표준어 → 제주어</button>
+        <button type="button" class="dir-btn active" data-dir="j2s" aria-pressed="true">제주어 → 표준어</button>
+        <button type="button" class="dir-btn" data-dir="s2j" aria-pressed="false">표준어 → 제주어</button>
       </div>
       <div class="input-row">
         <input

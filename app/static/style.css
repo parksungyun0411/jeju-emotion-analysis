@@ -1,13 +1,13 @@
 :root {
   --bg: #f4f6f9;
   --panel: #ffffff;
-  --primary: #ff7a00;       /* 제주 감귤 오렌지 */
-  --primary-dark: #e56b00;
+  --primary: #c2410c;       /* 제주 감귤 오렌지. 흰 글자와 대비 4.5:1 이 넘게 어둡게 잡았다 */
+  --primary-dark: #9a3412;
   --accent: #1e88e5;
   --text: #1f2933;
-  --muted: #7b8794;
+  --muted: #52606d;
   --bot-bubble: #eef1f5;
-  --user-bubble: #ff7a00;
+  --user-bubble: #c2410c;
   --border: #e2e8f0;
   --shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
   --radius: 16px;
@@ -186,7 +186,6 @@ html, body {
   border: 1px solid var(--border);
   border-radius: 999px;
   font-size: 0.95rem;
-  outline: none;
 }
 .text-input:focus { border-color: var(--primary); }
 .send-btn {

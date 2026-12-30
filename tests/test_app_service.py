@@ -2,6 +2,11 @@
 
 실제 모델은 올리지 않는다. 모델이 있을 때의 흐름은 정해진 값을 돌려주는 가짜 서비스로 본다.
 """
+import sys
+import time
+import types
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -93,3 +98,23 @@ def test_chat_feeds_translation_to_emotion_only_for_jeju_input(client, monkeypat
     assert client.post("/api/chat", json={"text": "가", "direction": "j2s"}).json()["emotion"] == EMOTION
     assert client.post("/api/chat", json={"text": "나", "direction": "s2j"}).json()["emotion"] is None
     assert emotion.calls == [("가", "j2s:가")]
+
+
+def test_first_requests_at_once_load_the_model_only_once(monkeypatch, tmp_path):
+    loads = []
+
+    class SlowTranslator:
+        def __init__(self, path):
+            loads.append(path)
+            time.sleep(0.2)
+
+        def translate(self, text, direction):
+            return text
+
+    fake = types.ModuleType("translation.translate")
+    fake.Translator = SlowTranslator
+    monkeypatch.setitem(sys.modules, "translation.translate", fake)
+    service = TranslationService(artifacts_dir=str(tmp_path))
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(service.translate, "가나다라")) == list("가나다라")
+    assert len(loads) == 1

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import sys
+import threading
 from pathlib import Path
 from typing import Dict
 
@@ -51,6 +52,7 @@ class TranslationService:
             base = _PROJECT_ROOT / base
         self.artifacts_dir = base
 
+        self._load_lock = threading.Lock()
         self._loaded = False
         self._translator = None
 
@@ -75,6 +77,11 @@ class TranslationService:
 
     # ── 지연 로드 ─────────────────────────────────────────────────────────
     def _ensure_loaded(self) -> None:
+        """FastAPI 는 요청을 여러 스레드에서 처리한다. 첫 요청이 겹쳐도 모델은 한 번만 올린다."""
+        with self._load_lock:
+            self._load()
+
+    def _load(self) -> None:
         if self._loaded:
             return
         if not self.available:
