@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Attraction, RoutePlan, RoutePlanDay } from "@/lib/types";
 
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
-const MODEL = "claude-sonnet-4-5";
+const MODEL = "claude-sonnet-5-6";
 
 interface RouteRequestBody {
   spots: Attraction[];
@@ -61,7 +61,8 @@ ${spotList}
 
     const msg = await client.messages.create({
       model: MODEL,
-      max_tokens: 1500,
+      // 이 모델은 답하기 전에 생각하는 토큰도 이 한도에서 쓴다.
+      max_tokens: 8000,
       messages: [{ role: "user", content: prompt }],
     });
 

@@ -1,10 +1,11 @@
 // 빌드한 앱을 외부 키 없이 띄워 화면과 API 를 확인한다. `npm run build` 뒤 `npm test`.
 //
-// Kakao·Claude 키와 ML 서비스는 비워 두고 폴백과 안내를 본다. 로그인은 OAuth 대신 임시
+// Kakao·Claude 키와 ML 서비스는 비워 두고 폴백과 안내를 본다. Claude 응답 처리는 가짜 서버로 확인한다. 로그인은 OAuth 대신 임시
 // SQLite 에 세션 행을 직접 넣어 확인하므로 실제 Google·Kakao 로그인은 확인하지 않는다.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,7 +38,18 @@ const noKeys = {
 const servers = [];
 const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
 let keyless; // 키가 하나도 없는 서버
-let withLogin; // 가짜 OAuth 키와 시크릿만 넣은 서버
+let withLogin; // 가짜 OAuth 키와 시크릿, 가짜 Claude 서버 주소를 넣은 서버
+
+// Claude API 자리에 세우는 가짜 서버. 받은 요청을 남기고 claudeReply 를 그대로 돌려준다.
+const claudeRequests = [];
+let claudeReply;
+const fakeClaude = createHttpServer(async (req, res) => {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  claudeRequests.push(JSON.parse(raw));
+  res.writeHead(claudeReply.status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(claudeReply.body));
+});
 
 function freePort() {
   return new Promise((resolve) => {
@@ -93,16 +105,20 @@ before(async () => {
     env: noKeys,
     stdio: "pipe",
   });
+  await new Promise((resolve) => fakeClaude.listen(0, "127.0.0.1", resolve));
   keyless = await startApp({});
   withLogin = await startApp({
     GOOGLE_CLIENT_ID: "fake",
     GOOGLE_CLIENT_SECRET: "fake",
     NEXTAUTH_SECRET: "test-only",
+    ANTHROPIC_API_KEY: "fake",
+    ANTHROPIC_BASE_URL: `http://127.0.0.1:${fakeClaude.address().port}`,
   });
 });
 
 after(async () => {
   servers.forEach((s) => s.kill());
+  fakeClaude.close();
   await prisma.$disconnect();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -161,6 +177,36 @@ test("Claude 키가 없으면 가까운 곳끼리 이어 날짜로 나눈 예시
   );
   const empty = await call(`${keyless}/api/route`, { method: "POST", body: { spots: [] } });
   assert.equal(empty.status, 400);
+});
+
+test("Claude 가 준 일정에 좌표를 붙이고, 요청이 실패하면 예시 일정으로 답한다", async () => {
+  const spots = [{ name: "예시 오름", category: "자연", address: "", lat: 33.47, lng: 126.8 }];
+  const ask = () => call(`${withLogin}/api/route`, { method: "POST", body: { spots, days: 1 } });
+  const plan = {
+    summary: "요약",
+    days: [{ day: 1, title: "첫날", stops: [{ name: "예시 오름", time: "오전", note: "팁" }] }],
+  };
+  claudeReply = {
+    status: 200,
+    body: {
+      type: "message",
+      role: "assistant",
+      content: [
+        { type: "thinking", thinking: "", signature: "x" },
+        { type: "text", text: "```json\n" + JSON.stringify(plan) + "\n```" },
+      ],
+    },
+  };
+  const { data } = await ask();
+  assert.equal(data.mock, false);
+  assert.equal(data.summary, "요약");
+  assert.deepEqual(data.days[0].stops, [
+    { name: "예시 오름", time: "오전", note: "팁", lat: 33.47, lng: 126.8 },
+  ]);
+  assert.match(claudeRequests[0].messages[0].content, /예시 오름/);
+
+  claudeReply = { status: 404, body: { type: "error", error: { type: "not_found_error", message: "model" } } };
+  assert.equal((await ask()).data.mock, true);
 });
 
 test("ML 서비스가 없으면 번역과 감정은 503 안내를 준다", async () => {
