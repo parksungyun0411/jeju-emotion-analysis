@@ -1,7 +1,7 @@
 // 빌드한 앱을 외부 키 없이 띄워 화면과 API 를 확인한다. `npm run build` 뒤 `npm test`.
 //
-// Kakao·Claude 키와 ML 서비스는 비워 두고 폴백과 안내를 본다. Claude 응답 처리는 가짜 서버로 확인한다. 로그인은 OAuth 대신 임시
-// SQLite 에 세션 행을 직접 넣어 확인하므로 실제 Google·Kakao 로그인은 확인하지 않는다.
+// Kakao·Claude 키와 ML 서비스는 비워 두고 폴백과 안내를 본다. Claude 응답 처리와 카카오 로그인은 가짜 서버로 확인한다. 나머지 로그인
+// 상태는 임시 SQLite 에 세션 행을 직접 넣어 만들며, 실제 Google·Kakao 서버와의 로그인은 확인하지 않는다.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -42,6 +42,7 @@ const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
 let keyless; // 키가 하나도 없는 서버
 let withLogin; // 가짜 OAuth 키와 시크릿, 가짜 Claude 서버 주소를 넣은 서버
 let withCode; // 가짜 Claude 서버 주소와 접근 코드, 호출 제한 3회를 넣은 서버
+let withKakao; // 카카오 로그인 서버 대신 가짜 서버에 붙는 서버
 
 // Claude API 자리에 세우는 가짜 서버. 받은 요청을 남기고 claudeReply 를 그대로 돌려준다.
 const claudeRequests = [];
@@ -52,6 +53,29 @@ const fakeClaude = createHttpServer(async (req, res) => {
   claudeRequests.push(JSON.parse(raw));
   res.writeHead(claudeReply.status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(claudeReply.body));
+});
+
+// 카카오 로그인 서버 자리에 세우는 가짜 서버. 실제 카카오 응답으로는 확인하지 않았다.
+const kakaoRequests = [];
+const fakeKakao = createHttpServer(async (req, res) => {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  kakaoRequests.push({
+    path: req.url,
+    form: Object.fromEntries(new URLSearchParams(raw)),
+    authorization: req.headers.authorization,
+  });
+  const token = {
+    token_type: "bearer",
+    access_token: "fake-access",
+    expires_in: 21599,
+    refresh_token: "fake-refresh",
+    refresh_token_expires_in: 5183999,
+    scope: "profile_nickname",
+  };
+  const profile = { id: 1234567890, kakao_account: { profile: { nickname: "카카오 사용자" } } };
+  res.writeHead(200, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(req.url === "/oauth/token" ? token : profile));
 });
 
 function freePort() {
@@ -129,11 +153,20 @@ before(async () => {
     NEXTAUTH_SECRET: "test-only",
   });
   withCode = await startApp({ ...claudeEnv, ROUTE_ACCESS_CODE: "여행 코드 7", ROUTE_RATE_LIMIT: "3" });
+  await new Promise((resolve) => fakeKakao.listen(0, "127.0.0.1", resolve));
+  withKakao = await startApp({
+    KAKAO_CLIENT_ID: "fake-id",
+    KAKAO_CLIENT_SECRET: "fake-secret",
+    NEXTAUTH_SECRET: "test-only",
+    FAKE_KAKAO_URL: `http://127.0.0.1:${fakeKakao.address().port}`,
+    NODE_OPTIONS: `--require ${JSON.stringify(join(import.meta.dirname, "fake-kakao.cjs"))}`,
+  });
 });
 
 after(async () => {
   servers.forEach((s) => s.kill());
   fakeClaude.close();
+  fakeKakao.close();
   await prisma.$disconnect();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -348,6 +381,64 @@ test("로그인하지 않으면 쓰기와 내 기록이 401 이다", async () =>
 test("설정한 OAuth provider 만 로그인 목록에 나온다", async () => {
   const { data } = await call(`${withLogin}/api/auth/providers`);
   assert.deepEqual(Object.keys(data), ["google"]);
+});
+
+test("카카오로 로그인하면 사용자와 세션이 저장되고, 로그아웃하면 세션이 지워진다", async () => {
+  const jar = new Map();
+  const visit = async (path, form) => {
+    const res = await fetch(withKakao + path, {
+      method: form ? "POST" : "GET",
+      body: form && new URLSearchParams(form),
+      headers: { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") },
+      redirect: "manual",
+    });
+    for (const line of res.headers.getSetCookie()) {
+      const [, name, value] = line.match(/^([^=]+)=([^;]*)/);
+      if (value) jar.set(name, value);
+      else jar.delete(name);
+    }
+    return res;
+  };
+  const csrfToken = async () => (await (await visit("/api/auth/csrf")).json()).csrfToken;
+  const callback = (state) => visit(`/api/auth/callback/kakao?code=fake-code&state=${state}`);
+
+  // state 가 다르면 토큰을 요청하지 않고 로그인도 되지 않는다.
+  await visit("/api/auth/signin/kakao", { csrfToken: await csrfToken() });
+  await callback("wrong");
+  assert.equal(kakaoRequests.length, 0);
+  assert.equal(jar.has("next-auth.session-token"), false);
+
+  const signIn = await visit("/api/auth/signin/kakao", {
+    csrfToken: await csrfToken(),
+    callbackUrl: `${withKakao}/mypage`,
+  });
+  const authorize = new URL(signIn.headers.get("location"));
+  assert.equal(authorize.origin + authorize.pathname, "https://kauth.kakao.com/oauth/authorize");
+  assert.equal(authorize.searchParams.get("client_id"), "fake-id");
+  const redirectUri = `${withKakao}/api/auth/callback/kakao`;
+  assert.equal(authorize.searchParams.get("redirect_uri"), redirectUri);
+
+  const done = await callback(authorize.searchParams.get("state"));
+  assert.equal(done.headers.get("location"), `${withKakao}/mypage`);
+  assert.deepEqual(kakaoRequests.map((r) => r.path), ["/oauth/token", "/v2/user/me"]);
+  const { code, client_id, client_secret, redirect_uri } = kakaoRequests[0].form;
+  assert.deepEqual(
+    { code, client_id, client_secret, redirect_uri },
+    { code: "fake-code", client_id: "fake-id", client_secret: "fake-secret", redirect_uri: redirectUri }
+  );
+  assert.match(kakaoRequests[1].authorization, /^bearer fake-access$/i);
+
+  const account = await prisma.account.findFirst({ include: { user: true } });
+  assert.equal(account.provider, "kakao");
+  assert.equal(account.providerAccountId, "1234567890");
+  assert.equal(account.user.name, "카카오 사용자");
+  const { user } = await (await visit("/api/auth/session")).json();
+  assert.equal(user.id, account.userId);
+  assert.equal((await visit("/api/me/posts")).status, 200);
+
+  await visit("/api/auth/signout", { csrfToken: await csrfToken() });
+  assert.equal(await prisma.session.count({ where: { userId: account.userId } }), 0);
+  assert.equal((await visit("/api/me/posts")).status, 401);
 });
 
 test("글, 댓글, 좋아요, 북마크가 저장되고 마이페이지에는 본인 것만 나온다", async () => {
