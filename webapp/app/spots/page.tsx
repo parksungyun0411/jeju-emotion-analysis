@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { KakaoMap, kakaoDirectionsUrl, type MapMarker } from "@/components/KakaoMap";
 import { BottomSheet } from "@/components/BottomSheet";
@@ -12,10 +12,27 @@ const ACCESS_CODE_KEY = "tamna:route-access-code";
 // AI 가 쓴 값은 문자열일 때만 그린다. 객체를 그리면 React 가 예외를 내 화면 전체가 멈춘다.
 const text = (value: unknown) => (typeof value === "string" ? value : null);
 
+// 저장소를 막아 둔 브라우저에서는 localStorage 에 손만 대도 예외가 난다. 이때는 코드를 기억하지 않을 뿐이다.
+function savedCode() {
+  try {
+    return localStorage.getItem(ACCESS_CODE_KEY);
+  } catch {
+    return null;
+  }
+}
+function saveCode(code: string) {
+  try {
+    localStorage.setItem(ACCESS_CODE_KEY, code);
+  } catch {
+    // 다음에 다시 입력하면 된다.
+  }
+}
+
 export default function SpotsPage() {
   const [attractions, setAttractions] = useState<Attraction[]>([]);
   const [category, setCategory] = useState<string>("전체");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<Attraction | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
@@ -30,14 +47,21 @@ export default function SpotsPage() {
   const [needsCode, setNeedsCode] = useState(false);
   const [code, setCode] = useState("");
 
+  // 먼저 누른 분류의 답이 나중에 도착해 새 목록을 덮지 않도록, 마지막 요청의 답만 쓴다.
+  const latest = useRef(0);
   const fetchAttractions = useCallback(async (cat: string) => {
+    const turn = ++latest.current;
     setLoading(true);
+    setError(null);
     try {
       const res = await fetch(`/api/attractions?category=${encodeURIComponent(cat)}`);
-      const data = await res.json();
-      setAttractions(data.attractions ?? []);
+      const { attractions } = await res.json();
+      if (turn !== latest.current) return;
+      setAttractions(attractions);
     } catch {
+      if (turn !== latest.current) return;
       setAttractions([]);
+      setError("명소를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
     }
     setLoading(false);
   }, []);
@@ -45,6 +69,12 @@ export default function SpotsPage() {
   useEffect(() => {
     fetchAttractions(category);
   }, [category, fetchAttractions]);
+
+  // 일정을 만들면 조건 시트가 닫히고 목록이 일정으로 바뀌므로, 초점을 일정 제목으로 옮긴다.
+  const planHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (plan) planHeading.current?.focus();
+  }, [plan]);
 
   // 지도 마커: 경로가 있으면 경로 stops, 없으면 명소 전체
   const markers: MapMarker[] = useMemo(() => {
@@ -89,7 +119,7 @@ export default function SpotsPage() {
     setPlan(null);
     setRouteError(null);
     try {
-      const accessCode = code || localStorage.getItem(ACCESS_CODE_KEY);
+      const accessCode = code || savedCode();
       const res = await fetch("/api/route", {
         method: "POST",
         headers: {
@@ -100,7 +130,7 @@ export default function SpotsPage() {
       });
       const data = await res.json();
       if (res.ok) {
-        if (code) localStorage.setItem(ACCESS_CODE_KEY, code);
+        if (code) saveCode(code);
         setPlan(data);
         setShowPlanForm(false);
       } else {
@@ -112,7 +142,7 @@ export default function SpotsPage() {
         );
       }
     } catch {
-      setRouteError("네트워크 오류로 일정을 만들지 못했습니다.");
+      setRouteError("일정을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
     }
     setPlanning(false);
   }
@@ -122,7 +152,11 @@ export default function SpotsPage() {
       <PageHeader title="명소·체험" subtitle="큐레이션 + AI 여행경로" />
 
       {/* 카테고리 필터 */}
-      <div className="sticky top-[57px] z-20 flex gap-2 overflow-x-auto bg-slate-50 p-3">
+      <div
+        role="group"
+        aria-label="명소 분류"
+        className="sticky top-[57px] z-20 flex gap-2 overflow-x-auto bg-slate-50 p-3"
+      >
         {CATEGORIES.map((c) => (
           <button
             key={c}
@@ -130,6 +164,7 @@ export default function SpotsPage() {
               setCategory(c);
               setPlan(null);
             }}
+            aria-pressed={category === c}
             className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${
               category === c ? "bg-jeju text-white" : "bg-white text-slate-500"
             }`}
@@ -151,7 +186,9 @@ export default function SpotsPage() {
       {plan ? (
         <div className="space-y-3 p-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-700">🗺️ AI 여행경로</h2>
+            <h2 ref={planHeading} tabIndex={-1} className="text-sm font-bold text-slate-700">
+              🗺️ AI 여행경로
+            </h2>
             <button
               onClick={() => setPlan(null)}
               className="text-xs font-medium text-jeju"
@@ -160,7 +197,9 @@ export default function SpotsPage() {
             </button>
           </div>
           {plan.notice ? (
-            <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-700">{plan.notice}</p>
+            <p role="alert" className="rounded-lg bg-amber-50 p-2 text-xs text-amber-700">
+              {plan.notice}
+            </p>
           ) : null}
           <p className="text-sm text-slate-600">{text(plan.summary)}</p>
           {plan.days.map((d) => (
@@ -178,7 +217,7 @@ export default function SpotsPage() {
                       <p className="font-medium text-slate-800">
                         {text(s.name)}
                         {text(s.time) ? (
-                          <span className="ml-1 text-xs text-slate-400">{text(s.time)}</span>
+                          <span className="ml-1 text-xs text-slate-500">{text(s.time)}</span>
                         ) : null}
                       </p>
                       {text(s.note) ? (
@@ -195,12 +234,15 @@ export default function SpotsPage() {
         <>
           {/* 명소 목록 (선택 가능) */}
           <div className="p-3">
-            <p className="mb-2 text-sm font-semibold text-slate-600">
+            <p role="status" className="mb-2 text-sm font-semibold text-slate-600">
               {loading ? "불러오는 중…" : `명소·체험 ${attractions.length}곳`}
               {selectedIds.size > 0 ? (
                 <span className="ml-2 text-jeju">· {selectedIds.size}곳 선택</span>
               ) : null}
             </p>
+            {error ? (
+              <p role="alert" className="rounded-lg bg-amber-50 p-2 text-xs text-amber-700">{error}</p>
+            ) : null}
             <ul className="space-y-2">
               {attractions.map((a) => {
                 const sel = selectedIds.has(a.id);
@@ -221,10 +263,12 @@ export default function SpotsPage() {
                           {a.category}
                           {a.duration ? ` · ${a.duration}` : ""}
                         </p>
-                        <p className="mt-0.5 text-xs text-slate-400">{a.address}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">{a.address}</p>
                       </button>
                       <button
                         onClick={() => toggleSelect(a.id)}
+                        aria-pressed={sel}
+                        aria-label={`${a.name} ${sel ? "선택됨" : "담기"}`}
                         className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
                           sel
                             ? "bg-jeju text-white"
@@ -255,71 +299,70 @@ export default function SpotsPage() {
       ) : null}
 
       {/* 경로 조건 입력 시트 */}
-      <BottomSheet open={showPlanForm} onClose={() => setShowPlanForm(false)}>
+      <BottomSheet open={showPlanForm} onClose={() => setShowPlanForm(false)} label="여행 조건">
         <div className="space-y-4">
           <h2 className="text-lg font-bold text-slate-800">여행 조건</h2>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-400">
-              여행 일수
-            </label>
+          <fieldset>
+            <legend className="mb-1 text-xs font-medium text-slate-500">여행 일수</legend>
             <div className="flex gap-2">
               {[1, 2, 3, 4].map((d) => (
                 <button
                   key={d}
                   onClick={() => setDays(d)}
+                  aria-pressed={days === d}
                   className={`flex-1 rounded-lg py-2 text-sm font-semibold ${
-                    days === d ? "bg-jeju text-white" : "bg-slate-100 text-slate-500"
+                    days === d ? "bg-jeju text-white" : "bg-slate-100 text-slate-600"
                   }`}
                 >
                   {d}일
                 </button>
               ))}
             </div>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-400">
-              이동수단
-            </label>
+          </fieldset>
+          <fieldset>
+            <legend className="mb-1 text-xs font-medium text-slate-500">이동수단</legend>
             <div className="flex gap-2">
               {["렌터카", "대중교통", "도보"].map((t) => (
                 <button
                   key={t}
                   onClick={() => setTransport(t)}
+                  aria-pressed={transport === t}
                   className={`flex-1 rounded-lg py-2 text-sm font-semibold ${
-                    transport === t ? "bg-jeju text-white" : "bg-slate-100 text-slate-500"
+                    transport === t ? "bg-jeju text-white" : "bg-slate-100 text-slate-600"
                   }`}
                 >
                   {t}
                 </button>
               ))}
             </div>
-          </div>
+          </fieldset>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-400">
+            <label htmlFor="prefs" className="mb-1 block text-xs font-medium text-slate-500">
               취향 (선택)
             </label>
             <input
+              id="prefs"
               value={prefs}
               onChange={(e) => setPrefs(e.target.value)}
               placeholder="예) 사진 명소 위주, 여유롭게"
               maxLength={200}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-jeju"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-jeju"
             />
           </div>
           {needsCode ? (
             <label className="block">
-              <span className="mb-1 block text-xs font-medium text-slate-400">접근 코드</span>
+              <span className="mb-1 block text-xs font-medium text-slate-500">접근 코드</span>
               <input
                 type="password"
                 autoComplete="off"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-jeju"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-jeju"
               />
             </label>
           ) : null}
           {routeError ? (
-            <p className="rounded-lg bg-red-50 p-2 text-sm text-red-600">{routeError}</p>
+            <p role="alert" className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{routeError}</p>
           ) : null}
           <button
             onClick={generateRoute}
@@ -332,10 +375,10 @@ export default function SpotsPage() {
       </BottomSheet>
 
       {/* 명소 상세 시트 */}
-      <BottomSheet open={!!detail} onClose={() => setDetail(null)}>
+      <BottomSheet open={!!detail} onClose={() => setDetail(null)} label={detail?.name ?? "명소"}>
         {detail ? (
           <div className="space-y-3">
-            <div className="flex h-32 items-center justify-center rounded-xl bg-slate-100 text-4xl">
+            <div className="flex h-32 items-center justify-center rounded-xl bg-slate-100 text-4xl" aria-hidden>
               🏝️
             </div>
             <div>
@@ -348,7 +391,7 @@ export default function SpotsPage() {
             {detail.description ? (
               <p className="text-sm text-slate-700">{detail.description}</p>
             ) : null}
-            <p className="text-xs text-slate-400">{detail.address}</p>
+            <p className="text-xs text-slate-500">{detail.address}</p>
             <div className="flex gap-2 pt-1">
               <a
                 href={kakaoDirectionsUrl(detail.name, detail.lat, detail.lng)}

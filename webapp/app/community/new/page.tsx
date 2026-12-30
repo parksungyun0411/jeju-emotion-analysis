@@ -40,12 +40,13 @@ export default function NewPostPage() {
       });
       const data = await res.json();
       if (res.ok) {
+        // 글 화면으로 넘어가는 동안 다시 눌리지 않도록 버튼은 잠근 채로 둔다.
         router.push(`/community/${data.post.id}`);
-      } else {
-        setError(data.error || "작성에 실패했습니다.");
+        return;
       }
+      setError(data.error || "글을 저장하지 못했습니다.");
     } catch {
-      setError("네트워크 오류로 작성에 실패했습니다.");
+      setError("글을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
     }
     setSubmitting(false);
   }
@@ -54,13 +55,14 @@ export default function NewPostPage() {
     <div>
       <PageHeader title="글쓰기" />
       <div className="space-y-4 p-4">
-        <div className="flex gap-2">
+        <div role="group" aria-label="분류" className="flex gap-2">
           {POST_CATEGORIES.map((c) => (
             <button
               key={c}
               onClick={() => setCategory(c)}
+              aria-pressed={category === c}
               className={`flex-1 rounded-lg py-2 text-sm font-semibold ${
-                category === c ? "bg-jeju text-white" : "bg-slate-100 text-slate-500"
+                category === c ? "bg-jeju text-white" : "bg-slate-100 text-slate-600"
               }`}
             >
               {c}
@@ -70,20 +72,22 @@ export default function NewPostPage() {
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
+          aria-label="제목"
           placeholder="제목"
           maxLength={100}
-          className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-jeju"
+          className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:border-jeju"
         />
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
+          aria-label="내용"
           placeholder="내용을 입력하세요"
           maxLength={5000}
           rows={8}
-          className="w-full resize-none rounded-lg border border-slate-200 p-3 text-sm outline-none focus:border-jeju"
+          className="w-full resize-none rounded-lg border border-slate-200 p-3 text-sm focus:border-jeju"
         />
         {error ? (
-          <p className="rounded-lg bg-red-50 p-2 text-sm text-red-600">{error}</p>
+          <p role="alert" className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>
         ) : null}
         <button
           onClick={submit}

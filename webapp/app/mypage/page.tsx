@@ -43,9 +43,6 @@ export default function MyPage() {
     load("bookmarks", (d) => setBookmarks(d.posts));
   }, [session]);
 
-  const emptyText = (name: string, text: string) =>
-    failed.includes(name) ? "불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요." : text;
-
   return (
     <div>
       <PageHeader title="마이페이지" />
@@ -54,7 +51,7 @@ export default function MyPage() {
         {/* 프로필 / 로그인 */}
         <section className="rounded-2xl bg-white p-4 shadow-sm">
           {status === "loading" ? (
-            <p className="text-sm text-slate-400">불러오는 중…</p>
+            <p role="status" className="text-sm text-slate-500">불러오는 중…</p>
           ) : (
             <AuthButtons />
           )}
@@ -64,14 +61,20 @@ export default function MyPage() {
           <>
             <section>
               <h2 className="mb-2 text-sm font-semibold text-slate-600">내 글</h2>
-              <PostList posts={myPosts} empty={emptyText("posts", "아직 작성한 글이 없습니다.")} />
+              {failed.includes("posts") ? (
+                <LoadFailed />
+              ) : (
+                <PostList posts={myPosts} empty="아직 작성한 글이 없습니다." />
+              )}
             </section>
 
             <section>
               <h2 className="mb-2 text-sm font-semibold text-slate-600">내 댓글</h2>
-              {myComments.length === 0 ? (
-                <p className="rounded-xl bg-white p-4 text-center text-sm text-slate-400 shadow-sm">
-                  {emptyText("comments", "아직 작성한 댓글이 없습니다.")}
+              {failed.includes("comments") ? (
+                <LoadFailed />
+              ) : myComments.length === 0 ? (
+                <p className="rounded-xl bg-white p-4 text-center text-sm text-slate-500 shadow-sm">
+                  아직 작성한 댓글이 없습니다.
                 </p>
               ) : (
                 <ul className="space-y-2">
@@ -82,7 +85,7 @@ export default function MyPage() {
                         className="block rounded-xl bg-white p-3 shadow-sm"
                       >
                         <p className="text-sm text-slate-800">{c.body}</p>
-                        <p className="mt-0.5 text-xs text-slate-400">
+                        <p className="mt-0.5 text-xs text-slate-500">
                           {c.post.title} · {new Date(c.createdAt).toLocaleDateString("ko-KR")}
                         </p>
                       </Link>
@@ -94,7 +97,11 @@ export default function MyPage() {
 
             <section>
               <h2 className="mb-2 text-sm font-semibold text-slate-600">북마크한 글</h2>
-              <PostList posts={bookmarks} empty={emptyText("bookmarks", "아직 북마크한 글이 없습니다.")} />
+              {failed.includes("bookmarks") ? (
+                <LoadFailed />
+              ) : (
+                <PostList posts={bookmarks} empty="아직 북마크한 글이 없습니다." />
+              )}
             </section>
           </>
         ) : null}
@@ -103,10 +110,18 @@ export default function MyPage() {
   );
 }
 
+function LoadFailed() {
+  return (
+    <p role="alert" className="rounded-xl bg-white p-4 text-center text-sm text-slate-500 shadow-sm">
+      불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.
+    </p>
+  );
+}
+
 function PostList({ posts, empty }: { posts: MyPost[]; empty: string }) {
   if (posts.length === 0) {
     return (
-      <p className="rounded-xl bg-white p-4 text-center text-sm text-slate-400 shadow-sm">
+      <p className="rounded-xl bg-white p-4 text-center text-sm text-slate-500 shadow-sm">
         {empty}
       </p>
     );
@@ -123,12 +138,12 @@ function PostList({ posts, empty }: { posts: MyPost[]; empty: string }) {
               <span className="rounded-full bg-jeju-light px-2 py-0.5 text-[10px] font-medium text-jeju-dark">
                 {p.category}
               </span>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-slate-500">
                 {new Date(p.createdAt).toLocaleDateString("ko-KR")}
               </span>
             </div>
             <p className="mt-1 font-medium text-slate-800">{p.title}</p>
-            <p className="mt-0.5 text-xs text-slate-400">❤️ {p.likeCount}</p>
+            <p className="mt-0.5 text-xs text-slate-500">❤️ {p.likeCount}</p>
           </Link>
         </li>
       ))}

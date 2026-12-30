@@ -25,7 +25,7 @@ export default function JejuLanguagePage() {
   const [loading, setLoading] = useState(false);
   const [translation, setTranslation] = useState<string | null>(null);
   const [emotion, setEmotion] = useState<EmotionResult | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notices, setNotices] = useState<string[]>([]);
 
   async function handleSubmit() {
     const t = text.trim();
@@ -33,7 +33,9 @@ export default function JejuLanguagePage() {
     setLoading(true);
     setTranslation(null);
     setEmotion(null);
-    setNotice(null);
+    setNotices([]);
+    // 번역과 감정이 같은 까닭으로 실패하면 안내는 한 번만 보여준다.
+    const addNotice = (message: string) => setNotices((all) => [...new Set([...all, message])]);
 
     // 번역
     try {
@@ -46,10 +48,10 @@ export default function JejuLanguagePage() {
       if (res.ok) {
         setTranslation(data.translation);
       } else {
-        setNotice(data.error || "번역에 실패했습니다.");
+        addNotice(data.error || "번역하지 못했습니다.");
       }
     } catch {
-      setNotice("네트워크 오류로 번역에 실패했습니다.");
+      addNotice("번역하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
     }
 
     // 감정분석은 제주어 입력(j2s)일 때만 의미가 있음.
@@ -60,12 +62,14 @@ export default function JejuLanguagePage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: t }),
         });
+        const data = await res.json();
         if (res.ok) {
-          setEmotion(await res.json());
+          setEmotion(data);
+        } else {
+          addNotice(data.error || "감정을 분석하지 못했습니다.");
         }
-        // 감정 실패는 조용히 무시(번역이 핵심).
       } catch {
-        /* noop */
+        addNotice("감정을 분석하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
       }
     }
 
@@ -81,9 +85,14 @@ export default function JejuLanguagePage() {
 
       <div className="space-y-4 p-4">
         {/* 방향 토글 */}
-        <div className="flex items-center justify-center gap-2 rounded-full bg-white p-1 shadow-sm">
+        <div
+          role="group"
+          aria-label="번역 방향"
+          className="flex items-center justify-center gap-2 rounded-full bg-white p-1 shadow-sm"
+        >
           <button
             onClick={() => setDirection("j2s")}
+            aria-pressed={direction === "j2s"}
             className={`flex-1 rounded-full py-2 text-sm font-semibold transition ${
               direction === "j2s" ? "bg-jeju text-white" : "text-slate-500"
             }`}
@@ -92,6 +101,7 @@ export default function JejuLanguagePage() {
           </button>
           <button
             onClick={() => setDirection("s2j")}
+            aria-pressed={direction === "s2j"}
             className={`flex-1 rounded-full py-2 text-sm font-semibold transition ${
               direction === "s2j" ? "bg-jeju text-white" : "text-slate-500"
             }`}
@@ -102,10 +112,11 @@ export default function JejuLanguagePage() {
 
         {/* 입력창 */}
         <div className="rounded-2xl bg-white p-3 shadow-sm">
-          <label className="mb-1 block text-xs font-medium text-slate-400">
+          <label htmlFor="sentence" className="mb-1 block text-xs font-medium text-slate-500">
             {directionLabel}
           </label>
           <textarea
+            id="sentence"
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={
@@ -115,7 +126,7 @@ export default function JejuLanguagePage() {
             }
             rows={3}
             maxLength={1000}
-            className="w-full resize-none rounded-lg border border-slate-200 p-3 text-sm outline-none focus:border-jeju"
+            className="w-full resize-none rounded-lg border border-slate-200 p-3 text-sm focus:border-jeju"
           />
           <button
             onClick={handleSubmit}
@@ -127,23 +138,30 @@ export default function JejuLanguagePage() {
         </div>
 
         {/* 안내 메시지 */}
-        {notice ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-            {notice}
+        {notices.length > 0 ? (
+          <div
+            role="alert"
+            className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
+          >
+            {notices.map((notice) => (
+              <p key={notice}>{notice}</p>
+            ))}
           </div>
         ) : null}
 
         {/* 결과 카드 */}
-        {translation !== null ? (
-          <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-            <div>
-              <p className="mb-1 text-xs font-medium text-slate-400">번역 결과</p>
-              <p className="text-base font-medium text-slate-800">{translation}</p>
-            </div>
+        {translation !== null || emotion ? (
+          <div role="status" className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+            {translation !== null ? (
+              <div>
+                <p className="mb-1 text-xs font-medium text-slate-500">번역 결과</p>
+                <p className="text-base font-medium text-slate-800">{translation}</p>
+              </div>
+            ) : null}
 
             {emotion ? (
-              <div className="border-t border-slate-100 pt-3">
-                <p className="mb-2 text-xs font-medium text-slate-400">감정 분석</p>
+              <div className={translation !== null ? "border-t border-slate-100 pt-3" : undefined}>
+                <p className="mb-2 text-xs font-medium text-slate-500">감정 분석</p>
                 <div className="flex items-center gap-2">
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-semibold ${
@@ -173,7 +191,7 @@ export default function JejuLanguagePage() {
                             style={{ width: `${Math.round(score * 100)}%` }}
                           />
                         </div>
-                        <span className="w-10 text-right text-slate-400">
+                        <span className="w-10 text-right text-slate-500">
                           {(score * 100).toFixed(0)}%
                         </span>
                       </li>
@@ -184,7 +202,7 @@ export default function JejuLanguagePage() {
           </div>
         ) : null}
 
-        <p className="px-1 text-center text-[11px] leading-relaxed text-slate-400">
+        <p className="px-1 text-center text-[11px] leading-relaxed text-slate-500">
           번역·감정 모델은 별도 ML 서비스에서 동작합니다. 모델 파일은 저장소에 없어서,
           파일을 따로 넣지 않으면 쓸 수 없다는 안내가 표시됩니다.
         </p>

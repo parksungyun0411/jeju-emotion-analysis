@@ -27,7 +27,7 @@ export function BottomNav() {
   }
 
   return (
-    <nav className="fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 border-t border-slate-200 bg-white/95 backdrop-blur">
+    <nav aria-label="주요 화면" className="fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 border-t border-slate-200 bg-white/95 backdrop-blur">
       <ul className="flex">
         {TABS.map((t) => {
           const active = isActive(t.href);
@@ -35,11 +35,12 @@ export function BottomNav() {
             <li key={t.href} className="flex-1">
               <Link
                 href={t.href}
+                aria-current={active ? "page" : undefined}
                 className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition-colors ${
-                  active ? "text-jeju" : "text-slate-400 hover:text-slate-600"
+                  active ? "text-jeju" : "text-slate-500 hover:text-slate-600"
                 }`}
               >
-                <span className="text-xl leading-none">{ICONS[t.href] ?? t.icon}</span>
+                <span className="text-xl leading-none" aria-hidden>{ICONS[t.href] ?? t.icon}</span>
                 <span>{t.label}</span>
               </Link>
             </li>

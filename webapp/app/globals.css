@@ -22,3 +22,9 @@ body {
 * {
   box-sizing: border-box;
 }
+
+/* Tailwind 기본값(#9ca3af)은 흰 바탕에서 대비가 2.5:1 이다. */
+input::placeholder,
+textarea::placeholder {
+  color: #64748b;
+}

@@ -9,8 +9,9 @@ const config: Config = {
     extend: {
       colors: {
         jeju: {
-          DEFAULT: "#0d9488",
-          dark: "#0f766e",
+          // 흰 글자를 얹거나 흰 바탕에 글자로 써도 대비가 4.5:1 을 넘는 색
+          DEFAULT: "#0f766e",
+          dark: "#115e59",
           light: "#ccfbf1",
         },
       },

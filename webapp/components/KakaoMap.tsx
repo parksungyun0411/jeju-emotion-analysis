@@ -51,7 +51,12 @@ function loadSdk(): Promise<void> {
     script.onload = () => {
       window.kakao!.maps.load(() => resolve());
     };
-    script.onerror = () => reject(new Error("sdk-load-failed"));
+    script.onerror = () => {
+      // 실패를 기억해 두면 새로고침하기 전에는 지도를 다시 부르지 못한다.
+      sdkPromise = null;
+      script.remove();
+      reject(new Error("sdk-load-failed"));
+    };
     document.head.appendChild(script);
   });
   return sdkPromise;
@@ -135,7 +140,7 @@ export function KakaoMap({
     const line = new kakao.maps.Polyline({
       path,
       strokeWeight: 4,
-      strokeColor: "#0d9488",
+      strokeColor: "#0f766e",
       strokeOpacity: 0.8,
       strokeStyle: "solid",
     });
@@ -146,13 +151,14 @@ export function KakaoMap({
   if (status === "no-key" || status === "error") {
     return (
       <div
+        role={status === "error" ? "alert" : undefined}
         className={`flex flex-col items-center justify-center gap-2 bg-jeju-light/40 p-6 text-center ${className ?? ""}`}
       >
-        <span className="text-3xl">🗺️</span>
+        <span className="text-3xl" aria-hidden>🗺️</span>
         <p className="text-sm font-medium text-slate-600">
           {status === "error" ? "지도를 불러오지 못했습니다." : "지도 미리보기"}
         </p>
-        <p className="max-w-xs text-xs text-slate-400">
+        <p className="max-w-xs text-xs text-slate-600">
           {status === "error"
             ? "Kakao 지도 SDK 로드에 실패했습니다. JS 키와 도메인 설정을 확인하세요."
             : "NEXT_PUBLIC_KAKAO_MAP_JS_KEY 를 설정하면 카카오 지도가 표시됩니다. 키가 없어도 아래 목록은 정상 동작합니다."}
@@ -165,7 +171,7 @@ export function KakaoMap({
     <div className={`relative ${className ?? ""}`}>
       <div ref={containerRef} className="h-full w-full" />
       {status === "loading" ? (
-        <div className="absolute inset-0 flex items-center justify-center bg-slate-100/60 text-sm text-slate-400">
+        <div role="status" className="absolute inset-0 flex items-center justify-center bg-slate-100/60 text-sm text-slate-600">
           지도 로딩 중…
         </div>
       ) : null}

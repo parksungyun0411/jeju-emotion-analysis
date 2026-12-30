@@ -39,7 +39,6 @@ export default function PostDetailPage({
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const res = await fetch(`/api/posts/${id}`);
       const data = await res.json();
@@ -48,10 +47,10 @@ export default function PostDetailPage({
         setLikeCount(data.post.likeCount ?? data.post._count?.likes ?? 0);
         setBookmarked(data.bookmarked);
       } else {
-        setError(data.error);
+        setError(data.error || "글을 불러오지 못했습니다.");
       }
     } catch {
-      setError("네트워크 오류로 글을 불러오지 못했습니다.");
+      setError("글을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
     }
     setLoading(false);
   }, [id]);
@@ -60,7 +59,7 @@ export default function PostDetailPage({
     load();
   }, [load]);
 
-  // 보내는 동안 버튼을 잠그고, 네트워크 오류가 나도 반드시 푼다.
+  // 보내는 동안 버튼을 잠그고, 실패하면 알린 뒤 반드시 푼다.
   async function send(url: string, body: object, onOk: (res: Response) => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -71,9 +70,9 @@ export default function PostDetailPage({
         body: JSON.stringify(body),
       });
       if (res.ok) await onOk(res);
-      else if (res.status === 401) alert("로그인이 필요합니다.");
+      else alert((await res.json()).error || "저장하지 못했습니다.");
     } catch {
-      alert("네트워크 오류로 처리하지 못했습니다.");
+      alert("저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
     } finally {
       setBusy(false);
     }
@@ -81,9 +80,10 @@ export default function PostDetailPage({
 
   async function submitComment() {
     if (!comment.trim()) return;
-    await send(`/api/posts/${id}/comments`, { body: comment }, async () => {
+    await send(`/api/posts/${id}/comments`, { body: comment }, async (res) => {
+      const { comment: added } = await res.json();
+      setPost((p) => p && { ...p, comments: [...p.comments, added] });
       setComment("");
-      await load();
     });
   }
 
@@ -103,7 +103,7 @@ export default function PostDetailPage({
     return (
       <div>
         <PageHeader title="게시글" />
-        <p className="py-12 text-center text-sm text-slate-400">불러오는 중…</p>
+        <p role="status" className="py-12 text-center text-sm text-slate-500">불러오는 중…</p>
       </div>
     );
   }
@@ -113,7 +113,7 @@ export default function PostDetailPage({
       <div>
         <PageHeader title="게시글" />
         <div className="py-12 text-center">
-          <p className="text-sm text-slate-400">{error}</p>
+          <p role="alert" className="text-sm text-slate-500">{error}</p>
           <Link href="/community" className="mt-2 inline-block text-sm text-jeju">
             목록으로
           </Link>
@@ -130,12 +130,12 @@ export default function PostDetailPage({
           <span className="rounded-full bg-jeju-light px-2 py-0.5 text-[10px] font-medium text-jeju-dark">
             {post.category}
           </span>
-          <span className="text-[11px] text-slate-400">
+          <span className="text-[11px] text-slate-500">
             {new Date(post.createdAt).toLocaleString("ko-KR")}
           </span>
         </div>
         <h1 className="mt-2 text-xl font-bold text-slate-800">{post.title}</h1>
-        <p className="mt-1 text-xs text-slate-400">{post.author?.name ?? "익명"}</p>
+        <p className="mt-1 text-xs text-slate-500">{post.author?.name ?? "익명"}</p>
         <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
           {post.body}
         </p>
@@ -173,7 +173,7 @@ export default function PostDetailPage({
                 <span className="text-xs font-semibold text-slate-700">
                   {c.author?.name ?? "익명"}
                 </span>
-                <span className="text-[10px] text-slate-400">
+                <span className="text-[10px] text-slate-500">
                   {new Date(c.createdAt).toLocaleDateString("ko-KR")}
                 </span>
               </div>
@@ -181,7 +181,7 @@ export default function PostDetailPage({
             </li>
           ))}
           {post.comments.length === 0 ? (
-            <li className="text-center text-xs text-slate-400">
+            <li className="text-center text-xs text-slate-500">
               첫 댓글을 남겨보세요.
             </li>
           ) : null}
@@ -192,10 +192,12 @@ export default function PostDetailPage({
             <input
               value={comment}
               onChange={(e) => setComment(e.target.value)}
+              aria-label="댓글"
               placeholder="댓글 입력"
               maxLength={1000}
-              className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-jeju"
-              onKeyDown={(e) => e.key === "Enter" && submitComment()}
+              className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-jeju"
+              // 한글을 조합하는 중의 Enter 는 글자를 확정하는 키라서 보내지 않는다.
+              onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && submitComment()}
             />
             <button
               onClick={submitComment}
