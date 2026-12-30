@@ -160,7 +160,7 @@ python src/jeju_kr_bert.py --step ensemble \
   --dual-probs results_kr_bert/step3_dual_probs.npz \
   --single-probs results_kr_bert/branch1_koelectra_probs.npz
 
-# 일괄 실행 (dual → koelectra → ensemble → 발표 수치와 비교 → hard-mining)
+# 일괄 실행 (dual → koelectra → ensemble → 발표 수치와 비교 → hard-mining). 한 단계가 실패하면 거기서 멈춘다
 DATA=<xlsx 경로> bash scripts/run_goal.sh 6
 ```
 
@@ -170,7 +170,7 @@ DATA=<xlsx 경로> bash scripts/run_goal.sh 6
   라벨에 이런 행이 얼마나 섞였는지는 확인할 수 없다.
 - Apple Silicon(MPS)에서는 `--fp16`으로 bf16 autocast를 켤 수 있다.
 - `pip install pytest httpx` 뒤 `pytest`를 돌리면 분할 비율, 게이트 결합, 드롭아웃 반영, 앙상블 가중치, 라벨 번호 대응, 번역 사전
-  추출, 모델 파일이 없을 때 FastAPI 서비스의 응답을 확인한다. GPU, 사전학습 모델, 학습 파일은 필요 없고 모델 성능은
+  추출, 일괄 실행이 실패한 단계에서 멈추는지, 모델 파일이 없을 때 FastAPI 서비스의 응답을 확인한다. GPU, 사전학습 모델, 학습 파일은 필요 없고 모델 성능은
   확인하지 않는다. 웹앱은 `webapp/`에서 `npm run build` 뒤 `npm test`로 확인한다. GitHub Actions도 두 가지를 모두 돌린다.
 
 ## 졸업 뒤 개인 확장: 탐라(Tamna) 앱

@@ -4,6 +4,7 @@
 #
 # 실행 순서: dual → koelectra → ensemble → 발표 수치와 비교 → hard-mining
 #   (hard-mining(step6)은 최종 앙상블에 안 쓰이는 보조 수치라 맨 마지막에 표만 채움)
+# 한 단계라도 실패하면 바로 멈춘다. 계속하면 앞서 돌린 결과 파일로 앙상블과 표가 만들어진다.
 # 분할은 행 단위 7:1:2라 test 행의 70.4%가 train에도 있는 문장이다. 여기서 나오는 점수는
 # 일반화 성능이 아니다(README 참고).
 set -uo pipefail
@@ -30,6 +31,7 @@ run() {  # run <label> <args...>
     banner "END $label (ok)"
   else
     banner "END $label (FAILED rc=${PIPESTATUS[0]})"
+    exit 1
   fi
 }
 
@@ -45,12 +47,9 @@ run "step3_dual"        --step dual        --epochs "$EPOCHS" --batch-size 64
 run "branch1_koelectra" --step koelectra   --epochs "$EPOCHS" --batch-size 128
 
 # Step 7: 앙상블 (dual + koelectra test probs 결합, α 그리드서치)
-banner "BEGIN step7_ensemble"
-python3 src/jeju_kr_bert.py --step ensemble \
+run "step7_ensemble"    --step ensemble \
   --dual-probs   "$OUT/step3_dual_probs.npz" \
-  --single-probs "$OUT/branch1_koelectra_probs.npz" \
-  --output-dir "$OUT" 2>&1 | grep -vE "NotOpenSSLWarning|warnings.warn" | tee -a "$LOG"
-banner "END step7_ensemble"
+  --single-probs "$OUT/branch1_koelectra_probs.npz"
 
 # 발표 자료의 앙상블 수치(0.8404)와 1차 비교
 verify
