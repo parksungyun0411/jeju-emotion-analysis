@@ -183,7 +183,7 @@ function mockPlan(
     });
   }
   return {
-    summary: `선택한 ${spots.length}곳을 ${days}일 동안 ${transport}로 둘러보는 예시 일정입니다.`,
+    summary: `선택한 ${spots.length}곳을 ${dayCount}일 동안 ${transport}로 둘러보는 예시 일정입니다.`,
     days: dayPlans,
     mock: true,
   };

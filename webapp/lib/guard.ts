@@ -21,9 +21,11 @@ export function takeRateLimit(req: Request): number | null {
 
   let entry = hits.get(ip);
   if (!entry || entry.resetAt <= now) {
-    if (hits.size >= MAX_TRACKED_IPS) {
-      for (const [key, value] of hits) if (value.resetAt <= now) hits.delete(key);
-      if (hits.size >= MAX_TRACKED_IPS) hits.clear();
+    // 세기 시작한 순서로 들어 있으므로 앞에서부터 끝난 것을, 그래도 꽉 찼으면 가장 오래된 것을 지운다.
+    hits.delete(ip);
+    for (const [key, { resetAt }] of hits) {
+      if (resetAt > now && hits.size < MAX_TRACKED_IPS) break;
+      hits.delete(key);
     }
     entry = { count: 0, resetAt: now + WINDOW_MS };
     hits.set(ip, entry);

@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
+import ts from "typescript";
 
 const ROOT = join(import.meta.dirname, "..");
 const CATEGORIES = ["자연", "문화", "체험", "포토"];
@@ -278,6 +279,7 @@ test("Claude 키가 없으면 가까운 곳끼리 이어 날짜로 나눈 예시
     const { data } = await askRoute(keyless, { spotIds: ids, days }, "192.0.2.1");
     assert.deepEqual(data.days.map((d) => d.stops.length), perDay);
     assert.deepEqual(data.days.map((d) => d.day), perDay.map((_, i) => i + 1));
+    assert.match(data.summary, new RegExp(`${spots}곳을 ${perDay.length}일 동안`));
   }
 });
 
@@ -467,6 +469,23 @@ test("여행경로는 접근 코드가 맞아야 하고, IP 마다 정한 횟수
   assert.equal((await ask("192.0.2.5", "여행 코드 7")).status, 200);
 });
 
+test("기억할 IP 가 꽉 차면 모두가 아니라 가장 오래된 것부터 지운다", async () => {
+  // 서버에 1만 번을 보내면 20초쯤 걸려서 이 모듈만 직접 불러온다.
+  const source = readFileSync(join(ROOT, "lib", "guard.ts"), "utf8");
+  const compilerOptions = { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 };
+  const { outputText } = ts.transpileModule(source, { compilerOptions });
+  const { takeRateLimit } = await import(`data:text/javascript,${encodeURIComponent(outputText)}`);
+  const ask = (ip) => takeRateLimit(new Request("http://localhost/", { headers: { "x-forwarded-for": ip } }));
+  process.env.ROUTE_RATE_LIMIT = "1";
+
+  for (let i = 0; i < 9_999; i++) ask(`old-${i}`);
+  assert.equal(ask("recent"), null);
+  for (let i = 0; i < 100; i++) ask(`new-${i}`);
+  assert.ok(ask("recent") > 0);
+  assert.ok(ask("old-100") > 0);
+  assert.equal(ask("old-0"), null);
+});
+
 test("호출 제한을 정하지 않으면 IP 마다 10회다", async () => {
   const body = { spotIds: ["sample-attraction-1"] };
   for (let i = 0; i < 10; i++) {
@@ -588,11 +607,14 @@ test("글, 댓글, 좋아요, 북마크가 저장되고 마이페이지에는 �
   assert.deepEqual((await post("/api/bookmarks", reader, bookmark)).data, { bookmarked: true });
 
   const asReader = await get(`/api/posts/${id}`, reader);
+  assert.equal(asReader.liked, true);
   assert.equal(asReader.bookmarked, true);
   assert.equal(asReader.post.likeCount, 1);
   assert.deepEqual(asReader.post.comments.map((c) => c.body), ["댓글"]);
-  assert.equal((await get(`/api/posts/${id}`, writer)).bookmarked, false);
-  assert.equal((await get(`/api/posts/${id}`)).bookmarked, false);
+  for (const cookie of [writer, undefined]) {
+    const { liked, bookmarked } = await get(`/api/posts/${id}`, cookie);
+    assert.deepEqual({ liked, bookmarked }, { liked: false, bookmarked: false });
+  }
 
   assert.deepEqual((await get("/api/me/posts", writer)).posts.map((p) => p.id), [id]);
   assert.deepEqual((await get("/api/me/posts", reader)).posts, []);

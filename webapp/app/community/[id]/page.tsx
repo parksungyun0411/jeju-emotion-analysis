@@ -34,6 +34,7 @@ export default function PostDetailPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [comment, setComment] = useState("");
+  const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [bookmarked, setBookmarked] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,6 +46,7 @@ export default function PostDetailPage({
       if (res.ok) {
         setPost(data.post);
         setLikeCount(data.post.likeCount ?? data.post._count?.likes ?? 0);
+        setLiked(data.liked);
         setBookmarked(data.bookmarked);
       } else {
         setError(data.error || "글을 불러오지 못했습니다.");
@@ -89,7 +91,9 @@ export default function PostDetailPage({
 
   async function toggleLike() {
     await send(`/api/posts/${id}/like`, {}, async (res) => {
-      setLikeCount((await res.json()).likeCount);
+      const data = await res.json();
+      setLiked(data.liked);
+      setLikeCount(data.likeCount);
     });
   }
 
@@ -144,9 +148,12 @@ export default function PostDetailPage({
           <button
             onClick={toggleLike}
             disabled={busy}
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 disabled:opacity-50"
+            aria-pressed={liked}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-50 ${
+              liked ? "border-jeju text-jeju" : "border-slate-200 text-slate-600"
+            }`}
           >
-            ❤️ 좋아요 {likeCount}
+            <span aria-hidden>{liked ? "❤️" : "🤍"}</span> 좋아요 {likeCount}
           </button>
           <button
             onClick={toggleBookmark}
