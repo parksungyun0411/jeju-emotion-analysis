@@ -28,6 +28,9 @@ uvicorn app.main:app --reload
 
 기본 주소: http://127.0.0.1:8000/ (채팅 UI), API 문서: http://127.0.0.1:8000/docs
 
+내 컴퓨터에서 띄워 보는 로컬 데모용이다. 로그인, 호출 제한, 입력 길이 제한이 없으므로 외부에 그대로 공개하지
+않는다. 채팅 UI는 같은 주소에서 열리고 웹앱(`webapp/`)은 서버에서 호출하므로 CORS는 열어 두지 않았다.
+
 ## 의존성
 
 ```bash
@@ -72,7 +75,7 @@ p_ens = α · p_dual + (1 - α) · p_single
 
 | 메서드 | 경로 | 요청 | 응답 |
 |--------|------|------|------|
-| GET  | `/api/health`    | - | 각 서비스 `available`/상세 상태 |
+| GET  | `/api/health`    | - | 각 서비스 `available`/상세 상태 (파일 경로는 넣지 않음) |
 | POST | `/api/translate` | `{text, direction:"j2s"\|"s2j"}` | `{translation}` (unavailable → 503) |
 | POST | `/api/emotion`   | `{text, std_text?}` | `{label, label_id, scores}` (unavailable → 503) |
 | POST | `/api/chat`      | `{text, direction?}` | j2s(기본): `{translation, emotion}` 동시 / s2j: 번역만 |

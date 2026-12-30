@@ -49,6 +49,32 @@ def test_missing_models_answer_503(client, path):
     assert "아티팩트를 찾을 수 없습니다" in response.json()["detail"]
 
 
+def test_responses_do_not_reveal_server_paths(client, monkeypatch, tmp_path):
+    responses = [client.get("/api/health")]
+    responses += [client.post(path, json={"text": "혼저옵서예"}) for path in ("/api/translate", "/api/emotion")]
+
+    # 모델 파일은 있는데 읽지 못하는 경우. 라이브러리가 내는 오류 문구에는 경로가 들어 있다.
+    broken = tmp_path / "broken"
+    (broken / "branch1_koelectra_model").mkdir(parents=True)
+    (broken / "step3_dual_state.pt").touch()
+    monkeypatch.setattr(
+        main, "emotion_service", EmotionService(artifacts_dir=str(broken), encoder_name=str(broken / "encoder")))
+    monkeypatch.setattr(main, "translation_service", TranslationService(artifacts_dir=str(broken)))
+    for path in ("/api/translate", "/api/emotion"):
+        response = client.post(path, json={"text": "혼저옵서예"})
+        assert response.status_code == 503
+        responses.append(response)
+
+    for response in responses:
+        assert str(tmp_path) not in response.text
+        assert str(main.STATIC_DIR.parents[1]) not in response.text
+
+
+def test_other_sites_cannot_read_responses(client):
+    response = client.get("/api/health", headers={"Origin": "https://example.com"})
+    assert "access-control-allow-origin" not in response.headers
+
+
 @pytest.mark.parametrize("body", [{"text": " "}, {"text": "혼저옵서예", "direction": "en"}])
 def test_bad_input_answers_400_before_looking_for_models(client, body):
     assert client.post("/api/translate", json=body).status_code == 400

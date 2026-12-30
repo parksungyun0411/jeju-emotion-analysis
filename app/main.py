@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Dict, Optional
 
 from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -33,15 +32,6 @@ app = FastAPI(
     title="제주어 챗봇 API",
     description="제주어↔표준어 번역 + 제주어 감정 분석",
     version="0.1.0",
-)
-
-# 데모/로컬 프론트 편의를 위해 CORS 전체 허용.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
 )
 
 # 서비스 인스턴스 — 생성만, 모델 로드는 지연.

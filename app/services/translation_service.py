@@ -16,9 +16,12 @@ graceful degradation:
 """
 from __future__ import annotations
 
+import logging
 import sys
 from pathlib import Path
 from typing import Dict
+
+logger = logging.getLogger(__name__)
 
 VALID_DIRECTIONS = ("j2s", "s2j")
 
@@ -62,16 +65,12 @@ class TranslationService:
         return _TRANSLATE_MODULE_PATH.exists() and self.artifacts_dir.is_dir()
 
     def status(self) -> Dict[str, object]:
-        """health 엔드포인트용 상세 상태."""
+        """health 엔드포인트용 상세 상태. 서버의 절대 경로는 넣지 않는다."""
         return {
             "available": self.available,
             "loaded": self._loaded,
-            "artifacts_dir": str(self.artifacts_dir),
             "artifacts_exist": self.artifacts_dir.is_dir(),
-            "translate_module": {
-                "path": str(_TRANSLATE_MODULE_PATH),
-                "exists": _TRANSLATE_MODULE_PATH.exists(),
-            },
+            "translate_module": {"exists": _TRANSLATE_MODULE_PATH.exists()},
         }
 
     # ── 지연 로드 ─────────────────────────────────────────────────────────
@@ -81,7 +80,7 @@ class TranslationService:
         if not self.available:
             raise TranslationUnavailableError(
                 "번역 모델 아티팩트를 찾을 수 없습니다. "
-                f"(모델: {self.artifacts_dir}, 모듈: {_TRANSLATE_MODULE_PATH}). "
+                f"(모델: {self.artifacts_dir.name}, 모듈: {_TRANSLATE_MODULE_PATH.name}). "
                 "번역 학습 완료 후 아티팩트를 배치하세요."
             )
 
@@ -91,15 +90,20 @@ class TranslationService:
         try:
             from translation.translate import Translator  # noqa: WPS433
         except Exception as exc:  # pragma: no cover - 환경 의존
+            logger.exception("translation.translate 모듈 로드 실패")
             raise TranslationUnavailableError(
-                f"translation.translate 모듈 로드 실패: {exc}"
+                "translation.translate 모듈을 불러오지 못했습니다. 서버 로그를 확인하세요."
             ) from exc
 
         try:
             self._translator = Translator(str(self.artifacts_dir))
         except Exception as exc:
+            # 원인에는 경로가 들어 있어 로그에만 남긴다.
             self._translator = None
-            raise TranslationUnavailableError(f"번역 모델 로드 실패: {exc}") from exc
+            logger.exception("번역 모델 로드 실패")
+            raise TranslationUnavailableError(
+                "번역 모델을 불러오지 못했습니다. 서버 로그를 확인하세요."
+            ) from exc
 
         self._loaded = True
 

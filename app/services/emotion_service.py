@@ -16,11 +16,13 @@ graceful degradation:
 """
 from __future__ import annotations
 
+import logging
 import re
 import sys
 from pathlib import Path
 from typing import Dict, Optional
 
+logger = logging.getLogger(__name__)
 
 # 감정 라벨 — jeju_kr_bert.EMOTION_LABELS 와 1:1 일치해야 함 (앙상블 컬럼 순서 동일).
 #   0 중립 / 1 행복 / 2 슬픔 / 3 분노 / 4 놀람 / 5 공포 / 6 혐오
@@ -90,19 +92,12 @@ class EmotionService:
         return self.dual_state_path.exists() and self.koelectra_dir.is_dir()
 
     def status(self) -> Dict[str, object]:
-        """health 엔드포인트용 상세 상태."""
+        """health 엔드포인트용 상세 상태. 서버의 절대 경로는 넣지 않는다."""
         return {
             "available": self.available,
             "loaded": self._loaded,
-            "artifacts_dir": str(self.artifacts_dir),
-            "dual_state": {
-                "path": str(self.dual_state_path),
-                "exists": self.dual_state_path.exists(),
-            },
-            "koelectra": {
-                "path": str(self.koelectra_dir),
-                "exists": self.koelectra_dir.is_dir(),
-            },
+            "dual_state": {"exists": self.dual_state_path.exists()},
+            "koelectra": {"exists": self.koelectra_dir.is_dir()},
             "alpha": self._alpha,
         }
 
@@ -137,7 +132,7 @@ class EmotionService:
         if not self.available:
             raise EmotionUnavailableError(
                 "감정 모델 아티팩트를 찾을 수 없습니다. "
-                f"(dual: {self.dual_state_path}, koelectra: {self.koelectra_dir}). "
+                f"(dual: {self.dual_state_path.name}, koelectra: {self.koelectra_dir.name}). "
                 "감정 학습 완료 후 아티팩트를 배치하세요."
             )
 
@@ -154,8 +149,9 @@ class EmotionService:
         try:
             from jeju_kr_bert import DualGatedClassifier, get_device  # noqa: WPS433
         except Exception as exc:  # pragma: no cover - 환경 의존
+            logger.exception("jeju_kr_bert 모듈 로드 실패")
             raise EmotionUnavailableError(
-                f"jeju_kr_bert 모듈 로드 실패: {exc}"
+                "jeju_kr_bert 모듈을 불러오지 못했습니다. 서버 로그를 확인하세요."
             ) from exc
 
         try:
@@ -179,10 +175,13 @@ class EmotionService:
 
             self._alpha = self._parse_alpha()
         except Exception as exc:
-            # 로드 실패 시 상태를 깨끗이 두고 명확한 예외.
+            # 로드 실패 시 상태를 깨끗이 두고 명확한 예외. 원인에는 경로가 들어 있어 로그에만 남긴다.
             self._dual_model = None
             self._koelectra_model = None
-            raise EmotionUnavailableError(f"감정 모델 로드 실패: {exc}") from exc
+            logger.exception("감정 모델 로드 실패")
+            raise EmotionUnavailableError(
+                "감정 모델을 불러오지 못했습니다. 서버 로그를 확인하세요."
+            ) from exc
 
         self._loaded = True
 
