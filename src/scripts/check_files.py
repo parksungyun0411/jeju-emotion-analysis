@@ -1,5 +1,6 @@
 import pandas as pd
 import os
+import sys
 
 # 두 파일 확인
 files = ["최종데이터.xlsx", "최종데이터_균형.xlsx"]
@@ -33,3 +34,6 @@ for file in files:
                 print(f"  {emotion_num}: {count:,}개 ({percentage:.1f}%)")
     else:
         print(f"❌ {file} 파일을 찾을 수 없습니다.")
+
+if not all(os.path.exists(file) for file in files):
+    sys.exit(1)

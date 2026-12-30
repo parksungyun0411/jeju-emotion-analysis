@@ -1,5 +1,6 @@
 import os
 import re
+import sys
 import pandas as pd
 import requests
 import json
@@ -143,12 +144,8 @@ class JejuEmotionClassifier:
         logger.info(f"Excel 파일 처리 시작: {input_file}")
         
         # Excel 파일 읽기
-        try:
-            df = pd.read_excel(input_file)
-            logger.info(f"Excel 파일 읽기 완료: {len(df)}행")
-        except Exception as e:
-            logger.error(f"Excel 파일 읽기 실패: {e}")
-            return
+        df = pd.read_excel(input_file)
+        logger.info(f"Excel 파일 읽기 완료: {len(df)}행")
         
         # 출력 파일명 설정
         if output_file is None:
@@ -262,17 +259,17 @@ def main():
             from config import OPENAI_API_KEY
             if not OPENAI_API_KEY:
                 print("환경변수 OPENAI_API_KEY를 설정해주세요.")
-                return
+                sys.exit(1)
         except ImportError:
             print("src/config.py를 찾을 수 없습니다. src 폴더에서 실행해주세요.")
-            return
+            sys.exit(1)
         
         # 입력 파일 경로
         input_file = "제주어_표준어_전처리완성1.xlsx"
         
         if not os.path.exists(input_file):
             print(f"입력 파일을 찾을 수 없습니다: {input_file}")
-            return
+            sys.exit(1)
         
         # 감정 분류기 초기화
         classifier = JejuEmotionClassifier()
@@ -296,6 +293,11 @@ def main():
         output_file2 = "제주어_표준어_전처리완성1_감정분류_60000to69999.xlsx"
         result_df2 = classifier.process_excel_file(input_file, output_file2, start_row=59999, end_row=69999)
         
+        failed = sum((df['감정번호'] == -1).sum() for df in (result_df1, result_df2))
+        if failed:
+            print(f"\n❌ 분류하지 못한 행이 {failed:,}개 있습니다. 저장한 파일에 -1(분류실패, 미분류)로 남아 있습니다.")
+            sys.exit(1)
+        
         print(f"\n✅ 모든 범위 처리 완료!")
         print(f"📁 생성된 파일:")
         print(f"   - {output_file1} (2행~9999행)")
@@ -305,6 +307,7 @@ def main():
     except Exception as e:
         logger.error(f"프로그램 실행 중 오류 발생: {e}")
         print(f"오류가 발생했습니다: {e}")
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

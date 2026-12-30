@@ -1,5 +1,6 @@
 import pandas as pd
 import os
+import sys
 
 # merged_jeju_dedup.xlsx 파일 읽기
 try:
@@ -19,3 +20,4 @@ try:
         
 except Exception as e:
     print(f"❌ 파일 읽기 실패: {e}")
+    sys.exit(1)

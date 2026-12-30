@@ -1,6 +1,7 @@
 import os
 import pandas as pd
 import re
+import sys
 import requests
 import json
 import time
@@ -198,12 +199,8 @@ class MultiSentenceProcessor:
         logger.info(f"Excel 파일 처리 시작: {input_file}")
         
         # Excel 파일 읽기
-        try:
-            df = pd.read_excel(input_file)
-            logger.info(f"Excel 파일 읽기 완료: {len(df)}행")
-        except Exception as e:
-            logger.error(f"Excel 파일 읽기 실패: {e}")
-            return
+        df = pd.read_excel(input_file)
+        logger.info(f"Excel 파일 읽기 완료: {len(df)}행")
         
         # 출력 파일명 설정
         if output_file is None:
@@ -317,17 +314,17 @@ def main():
             from config import OPENAI_API_KEY
             if not OPENAI_API_KEY:
                 print("환경변수 OPENAI_API_KEY를 설정해주세요.")
-                return
+                sys.exit(1)
         except ImportError:
             print("src/config.py를 찾을 수 없습니다. src 폴더에서 실행해주세요.")
-            return
+            sys.exit(1)
         
         # 입력 파일 경로
         input_file = "merged_jeju_dedup.xlsx"
         
         if not os.path.exists(input_file):
             print(f"입력 파일을 찾을 수 없습니다: {input_file}")
-            return
+            sys.exit(1)
         
         # 다중 문장 처리기 초기화
         processor = MultiSentenceProcessor()
@@ -345,12 +342,18 @@ def main():
         # Excel 파일 처리
         result_df = processor.process_excel_file(input_file)
         
+        failed = (result_df['감정번호'] == -1).sum()
+        if failed:
+            print(f"\n❌ 분류하지 못한 행이 {failed:,}개 있습니다. 저장한 파일에 -1(분류실패)로 남아 있습니다.")
+            sys.exit(1)
+        
         print(f"\n✅ 처리 완료!")
         print(f"📁 생성된 파일: merged_jeju_dedup_단일문장처리완료.xlsx")
         
     except Exception as e:
         logger.error(f"프로그램 실행 중 오류 발생: {e}")
         print(f"오류가 발생했습니다: {e}")
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

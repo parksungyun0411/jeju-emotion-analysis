@@ -1,6 +1,7 @@
 import pandas as pd
 import numpy as np
 import re
+import sys
 import pickle
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.model_selection import train_test_split
@@ -325,6 +326,7 @@ def main():
         '최종데이터_균형': '최종데이터_균형.xlsx'
     }
     
+    failed = []
     for dataset_name, filename in datasets.items():
         print(f"\n📁 {dataset_name} 처리 중...")
         print("=" * 60)
@@ -355,7 +357,11 @@ def main():
             
         except Exception as e:
             print(f"❌ {dataset_name} 처리 중 오류 발생: {e}")
-            continue
+            failed.append(dataset_name)
+    
+    if failed:
+        print(f"\n❌ 처리하지 못한 데이터셋: {', '.join(failed)}")
+        sys.exit(1)
     
     print(f"\n🏁 모든 데이터셋 처리 완료!")
     print("📂 생성된 파일들:")

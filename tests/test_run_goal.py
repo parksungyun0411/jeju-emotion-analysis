@@ -1,4 +1,4 @@
-"""scripts/run_goal.sh 가 실패한 단계 뒤에 예전 결과로 앙상블을 만들지 않는지 확인한다. 학습은 돌리지 않는다."""
+"""scripts/run_goal.sh 가 실패한 단계에서 멈추고, 목표에 못 미치면 실패로 끝나는지 확인한다. 학습은 돌리지 않는다."""
 import os
 import shutil
 import subprocess
@@ -13,6 +13,7 @@ SCRIPT = Path(__file__).parents[1] / "scripts" / "run_goal.sh"
     ("dual", ["dual"], 1),
     ("koelectra", ["dual", "koelectra"], 1),
     ("ensemble", ["dual", "koelectra", "ensemble"], 1),
+    ("verify", ["dual", "koelectra", "ensemble", "verify", "hard-mining", "verify"], 1),
     ("none", ["dual", "koelectra", "ensemble", "verify", "hard-mining", "verify"], 0),
 ])
 def test_run_goal_stops_at_the_failed_step(tmp_path, failing, steps, code):

@@ -1,4 +1,5 @@
 import os
+import sys
 import pandas as pd
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -274,6 +275,10 @@ def main():
             
         except Exception as e:
             print(f"❌ {filename} 표준어 분석 중 오류: {e}")
+    
+    if len(jeju_results) + len(standard_results) < 2 * len(datasets):
+        print("\n❌ 분석하지 못한 데이터가 있어 결과를 저장하지 않습니다.")
+        sys.exit(1)
     
     # 결과 저장
     save_detailed_results(jeju_results, standard_results)

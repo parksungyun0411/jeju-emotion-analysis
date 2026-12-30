@@ -1,6 +1,7 @@
 import os
 import pandas as pd
 import re
+import sys
 import requests
 import json
 import time
@@ -372,6 +373,11 @@ def main():
             logger.error(f"{dataset_name} 제주어 처리 중 오류 발생: {e}")
             print(f"❌ 오류가 발생했습니다: {e}")
             continue
+    
+    failed = [name for name in datasets if name not in all_results]
+    if failed:
+        print(f"\n❌ 처리하지 못한 데이터셋이 있어 통합 보고서를 만들지 않습니다: {', '.join(failed)}")
+        sys.exit(1)
     
     # 통합 베이스라인 성능 결과 생성
     generate_baseline_report(all_results)
