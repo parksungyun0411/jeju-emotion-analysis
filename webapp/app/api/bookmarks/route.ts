@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUserId } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { isAlreadyToggled, prisma } from "@/lib/prisma";
 import { readJson } from "@/lib/request";
 
 // POST /api/bookmarks — 북마크 토글 (로그인 가드). 지금은 커뮤니티 글만 받는다.
@@ -27,7 +27,12 @@ export async function POST(req: Request) {
   const key = { userId, targetType, targetId };
   const { count } = await prisma.bookmark.deleteMany({ where: key });
   if (count === 0) {
-    await prisma.bookmark.create({ data: key });
+    try {
+      await prisma.bookmark.create({ data: key });
+    } catch (cause) {
+      if (!isAlreadyToggled(cause)) throw cause;
+    }
   }
-  return NextResponse.json({ bookmarked: count === 0 });
+  // 겹친 요청이 바꿨을 수 있으므로 다시 읽은 현재 상태를 돌려준다.
+  return NextResponse.json({ bookmarked: (await prisma.bookmark.count({ where: key })) > 0 });
 }

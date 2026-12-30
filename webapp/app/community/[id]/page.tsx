@@ -57,45 +57,43 @@ export default function PostDetailPage({
     load();
   }, [load]);
 
-  async function submitComment() {
-    if (!comment.trim() || busy) return;
+  // 보내는 동안 버튼을 잠그고, 네트워크 오류가 나도 반드시 푼다.
+  async function send(url: string, body: object, onOk: (res: Response) => Promise<void>) {
+    if (busy) return;
     setBusy(true);
-    const res = await fetch(`/api/posts/${id}/comments`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ body: comment }),
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) await onOk(res);
+      else if (res.status === 401) alert("로그인이 필요합니다.");
+    } catch {
+      alert("네트워크 오류로 처리하지 못했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitComment() {
+    if (!comment.trim()) return;
+    await send(`/api/posts/${id}/comments`, { body: comment }, async () => {
       setComment("");
       await load();
-    } else if (res.status === 401) {
-      alert("로그인이 필요합니다.");
-    }
-    setBusy(false);
+    });
   }
 
   async function toggleLike() {
-    const res = await fetch(`/api/posts/${id}/like`, { method: "POST" });
-    if (res.ok) {
-      const data = await res.json();
-      setLikeCount(data.likeCount);
-    } else if (res.status === 401) {
-      alert("로그인이 필요합니다.");
-    }
+    await send(`/api/posts/${id}/like`, {}, async (res) => {
+      setLikeCount((await res.json()).likeCount);
+    });
   }
 
   async function toggleBookmark() {
-    const res = await fetch("/api/bookmarks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ targetType: "post", targetId: id }),
+    await send("/api/bookmarks", { targetType: "post", targetId: id }, async (res) => {
+      setBookmarked((await res.json()).bookmarked);
     });
-    if (res.ok) {
-      const data = await res.json();
-      setBookmarked(data.bookmarked);
-    } else if (res.status === 401) {
-      alert("로그인이 필요합니다.");
-    }
   }
 
   if (loading) {
@@ -142,14 +140,16 @@ export default function PostDetailPage({
         <div className="mt-5 flex gap-2">
           <button
             onClick={toggleLike}
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600"
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 disabled:opacity-50"
           >
             ❤️ 좋아요 {likeCount}
           </button>
           <button
             onClick={toggleBookmark}
+            disabled={busy}
             aria-pressed={bookmarked}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-50 ${
               bookmarked ? "border-jeju text-jeju" : "border-slate-200 text-slate-600"
             }`}
           >

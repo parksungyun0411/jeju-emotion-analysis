@@ -222,6 +222,14 @@ test("Claude 키가 없으면 가까운 곳끼리 이어 날짜로 나눈 예시
     data.days.map((d) => d.stops.map((s) => s.name)),
     [["예시 돌담 마을", "예시 민속 전시관"], ["예시 오름", "예시 해녀 물질 체험장"]]
   );
+
+  // 딱 나누어떨어지지 않아도 고른 날수를 채우고, 장소가 날수보다 적을 때만 줄인다.
+  for (const [spots, days, perDay] of [[5, 4, [2, 1, 1, 1]], [5, 3, [2, 2, 1]], [2, 4, [1, 1]]]) {
+    const ids = attractions.slice(0, spots).map((a) => a.id);
+    const { data } = await askRoute(keyless, { spotIds: ids, days }, "192.0.2.1");
+    assert.deepEqual(data.days.map((d) => d.stops.length), perDay);
+    assert.deepEqual(data.days.map((d) => d.day), perDay.map((_, i) => i + 1));
+  }
 });
 
 const claudeMessage = (text) => ({
@@ -281,6 +289,31 @@ test("Claude 요청이 실패하면 다시 부르지 않고, 실패했다는 안
     assert.match(data.notice, /만들지 못해/);
     assert.doesNotMatch(data.notice + data.summary, /ANTHROPIC_API_KEY/);
     assert.equal(claudeRequests.length, 1);
+  }
+});
+
+test("Claude 가 준 일정의 모양이 다르면 예시 일정으로 대신한다", async () => {
+  const stop = { name: "예시 오름" };
+  for (const reply of [
+    null,
+    { summary: "요약" },
+    { summary: "요약", days: {} },
+    { summary: "요약", days: [] },
+    { summary: "요약", days: [null] },
+    { summary: "요약", days: [{ day: 1, stops: [stop] }, { day: 2 }] },
+    { summary: "요약", days: [{ day: 1, stops: [null] }] },
+    { summary: "요약", days: [{ day: 1, stops: [{ time: "오전" }] }] },
+  ]) {
+    claudeReply = claudeMessage(JSON.stringify(reply));
+    const { status, data } = await askRoute(
+      withLogin,
+      { spotIds: ["sample-attraction-1"] },
+      "192.0.2.4"
+    );
+    assert.equal(status, 200);
+    assert.equal(data.mock, true, JSON.stringify(reply));
+    assert.match(data.notice, /만들지 못해/);
+    assert.deepEqual(data.days.map((d) => d.stops.map((s) => s.name)), [["예시 오름"]]);
   }
 });
 
@@ -475,6 +508,25 @@ test("글, 댓글, 좋아요, 북마크가 저장되고 마이페이지에는 �
   assert.deepEqual((await post(`/api/posts/${id}/like`, reader)).data, { liked: false, likeCount: 0 });
   assert.deepEqual((await post("/api/bookmarks", reader, bookmark)).data, { bookmarked: false });
   assert.deepEqual((await get("/api/me/bookmarks", reader)).posts, []);
+});
+
+test("좋아요와 북마크를 한꺼번에 여러 번 보내도 오류 없이 현재 상태를 돌려준다", async () => {
+  const cookie = await login("clicker");
+  const send = (path, body) => call(withLogin + path, { method: "POST", cookie, body });
+  const created = await send("/api/posts", { title: "동시 요청", body: "내용" });
+  const { id } = created.data.post;
+  const atOnce = (path, body) => Promise.all(Array.from({ length: 6 }, () => send(path, body)));
+
+  for (let round = 0; round < 10; round++) {
+    const likes = await atOnce(`/api/posts/${id}/like`);
+    assert.deepEqual(likes.map((r) => r.status), Array(6).fill(200));
+    const post = await prisma.post.findUnique({ where: { id }, include: { likes: true } });
+    assert.equal(post.likeCount, post.likes.length);
+    for (const { data } of likes) assert.equal(data.likeCount, data.liked ? 1 : 0);
+
+    const bookmarks = await atOnce("/api/bookmarks", { targetType: "post", targetId: id });
+    assert.deepEqual(bookmarks.map((r) => r.status), Array(6).fill(200));
+  }
 });
 
 test("북마크는 있는 커뮤니티 글만 받는다", async () => {

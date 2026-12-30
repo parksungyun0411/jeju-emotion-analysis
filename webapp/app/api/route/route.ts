@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import seed from "@/data/attractions.seed.json";
 import { hasAccess, takeRateLimit } from "@/lib/guard";
 import { readJson } from "@/lib/request";
-import type { Attraction, RoutePlan, RoutePlanDay } from "@/lib/types";
+import type { Attraction, RoutePlan, RoutePlanDay, RoutePlanStop } from "@/lib/types";
 
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
 const MODEL = "claude-sonnet-5-6";
@@ -97,12 +97,13 @@ ${spotList}
     const textBlock = msg.content.find((b) => b.type === "text");
     const raw = textBlock && "text" in textBlock ? textBlock.text : "";
     const jsonStr = extractJson(raw);
-    const parsed = JSON.parse(jsonStr) as RoutePlan;
+    const parsed: unknown = JSON.parse(jsonStr);
+    if (!isRoutePlan(parsed)) throw new Error("응답에 days 나 stops 가 없습니다.");
 
     // 좌표 보강 (이름 매칭).
     const byName = new Map(spots.map((s) => [s.name, s]));
-    parsed.days?.forEach((d) =>
-      d.stops?.forEach((stop) => {
+    parsed.days.forEach((d) =>
+      d.stops.forEach((stop) => {
         const match = byName.get(stop.name);
         if (match) {
           stop.lat = match.lat;
@@ -122,17 +123,32 @@ ${spotList}
   }
 }
 
+// 화면이 바로 그릴 수 있는 모양인지 본다.
+function isRoutePlan(value: unknown): value is RoutePlan {
+  const days = (value as Partial<RoutePlan> | null)?.days;
+  return (
+    Array.isArray(days) &&
+    days.length > 0 &&
+    days.every(
+      (d) => Array.isArray(d?.stops) && d.stops.every((s: unknown) =>
+        typeof (s as Partial<RoutePlanStop> | null)?.name === "string"
+      )
+    )
+  );
+}
+
 function mockPlan(
   spots: Attraction[],
   days: number,
   transport: string
 ): RoutePlan {
   const ordered = orderByDistance(spots);
-  const perDay = Math.ceil(ordered.length / days);
+  // 장소가 날수보다 적으면 하루에 한 곳씩만 채운다.
+  const dayCount = Math.min(days, ordered.length);
+  const startOf = (d: number) => Math.ceil((d * ordered.length) / dayCount);
   const dayPlans: RoutePlanDay[] = [];
-  for (let d = 0; d < days; d++) {
-    const slice = ordered.slice(d * perDay, (d + 1) * perDay);
-    if (slice.length === 0) continue;
+  for (let d = 0; d < dayCount; d++) {
+    const slice = ordered.slice(startOf(d), startOf(d + 1));
     dayPlans.push({
       day: d + 1,
       title: `${d + 1}일차`,
