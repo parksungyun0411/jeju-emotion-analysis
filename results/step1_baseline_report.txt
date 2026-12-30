@@ -8,6 +8,9 @@
   일반화 성능이 아니다. 진단은 https://github.com/parksungyun0411/jeju-emotion-lora 의
   reports/leakage.md에 있다.
 - 설정: 2 epoch, batch 32로 돌린 빠른 확인용 실행이다.
+- 드롭아웃(2026-12 추가): 아래 Hyperparams에는 0.2로 적혀 있지만 실제로는 0.1이었다. 모델을 만든 뒤에
+  설정값만 바꿔서 층에 반영되지 않았다. 코드는 고쳤지만 다시 학습하지 않았으므로, 아래 점수는 드롭아웃 0.1로
+  잰 값이다.
 
 == step1_baseline ==
 Tokenizer: snunlp/KR-BERT-char16424

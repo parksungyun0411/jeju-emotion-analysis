@@ -74,6 +74,7 @@ Noise filtering(신뢰도 하위 30% 제거), Grad clip 1.0.
 |------|------|
 | 모델 | snunlp/KR-BERT-char16424 |
 | Epoch | 2, Batch 32, Max length 64 |
+| 드롭아웃 | 0.1 (결과 파일에는 0.2로 적혀 있으나 층에 반영되지 않았다) |
 
 | 지표 | 값 |
 |------|----:|

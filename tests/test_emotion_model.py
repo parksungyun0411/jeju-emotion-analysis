@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 import torch
 import torch.nn as nn
+from transformers import BertConfig, BertModel, ElectraConfig, ElectraModel
 
 import jeju_kr_bert as jkb
 from app.services.emotion_service import EmotionService
@@ -97,6 +98,42 @@ def test_gate_bias_decides_which_side_is_used(dual_model, bias, weight_jeju):
     h_s = dual_model.encoder.emb(STD[:, 0])
     torch.testing.assert_close(
         logits, dual_model.classifier(weight_jeju * h_j + (1 - weight_jeju) * h_s))
+
+
+# ─── 단일 모델 드롭아웃 ────────────────────────────────────────────────────
+
+class ModelReady(Exception):
+    """학습을 시작하기 직전의 모델을 들고 run_step_single을 빠져나온다."""
+
+
+@pytest.mark.parametrize("config_class, model_class", [(BertConfig, BertModel), (ElectraConfig, ElectraModel)])
+def test_single_model_layers_use_the_dropout_in_hp(tmp_path, monkeypatch, config_class, model_class):
+    # 2026-12 이전 판은 모델을 만든 뒤 config만 바꿔서, dropout=0.2로 기록하고 실제로는 0.1로 학습했다.
+    encoder = tmp_path / "encoder"
+    config = config_class(vocab_size=10, hidden_size=8, num_hidden_layers=2, num_attention_heads=2,
+                          intermediate_size=8, hidden_dropout_prob=0.1, attention_probs_dropout_prob=0.1)
+    model_class(config).save_pretrained(encoder)
+    rows = pd.DataFrame({"제주어 문장": "가", "표준어 문장": "나", "감정번호": np.repeat(np.arange(7), 10)})
+
+    def tokenizer(texts, **kwargs):
+        return {"input_ids": [[1]] * len(texts), "attention_mask": [[1]] * len(texts)}
+
+    def stop(model, train_loader, hp):
+        raise ModelReady(model)
+
+    monkeypatch.setattr(jkb.pd, "read_excel", lambda path: rows)
+    monkeypatch.setattr(jkb.AutoTokenizer, "from_pretrained", lambda name: tokenizer)
+    monkeypatch.setattr(jkb, "make_optimizer_scheduler", stop)
+    with pytest.raises(ModelReady) as ready:
+        jkb.run_step_single("s", "x.xlsx", "제주어 문장", str(encoder), {**jkb.DEFAULT_HP, "dropout": 0.2}, tmp_path)
+
+    model = ready.value.args[0]
+    dropouts = {name: m.p for name, m in model.named_modules() if isinstance(m, nn.Dropout)}
+    attention = {name: p for name, p in dropouts.items() if name.endswith("attention.self.dropout")}
+    assert set(attention.values()) == {0.1}  # 어텐션 확률의 드롭아웃은 따로 있는 설정이라 그대로 둔다.
+    hidden = {name: p for name, p in dropouts.items() if name not in attention}
+    assert len(hidden) >= 6 and set(hidden.values()) == {0.2}, hidden
+    assert model.config.hidden_dropout_prob == 0.2
 
 
 # ─── 앙상블 ────────────────────────────────────────────────────────────────

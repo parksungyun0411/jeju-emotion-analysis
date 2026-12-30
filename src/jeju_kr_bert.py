@@ -24,6 +24,9 @@ train에도 있는 문장이다. 이 분할의 점수는 일반화 성능이 아
 하이퍼파라미터 (발표 자료 슬라이드 18): LR 3e-5, Batch 64, Epoch 7, Max length 80,
 AdamW (weight_decay 0.01), Warmup 20%, Cosine scheduler, Dropout 0.2,
 Label smoothing 0.05, Grad clip 1.0. Max length는 64로 둔다(토큰 최대 약 49).
+드롭아웃: 2026년 12월 이전 판은 단일 모델(baseline, hard-mining, koelectra)에 0.2가 반영되지 않아 실제로는
+0.1로 학습했다. README의 점수는 모두 그 판으로 잰 값이고, 고친 뒤에는 다시 학습하지 않았다.
+Dual-Gated 모델은 전과 같이 분류 헤드만 0.2이고 인코더는 0.1이다.
 
 CLI:
   python jeju_kr_bert.py --step baseline    (Step 1)
@@ -397,8 +400,9 @@ def run_step_single(step_name, data_path, text_column, encoder_name, hp, output_
     val_loader = DataLoader(val_ds, batch_size=hp['batch_size'], shuffle=False, collate_fn=collate)
     test_loader = DataLoader(test_ds, batch_size=hp['batch_size'], shuffle=False, collate_fn=collate)
 
-    model = AutoModelForSequenceClassification.from_pretrained(encoder_name, num_labels=NUM_LABELS)
-    model.config.hidden_dropout_prob = hp['dropout']
+    # 드롭아웃은 층을 만들 때 정해지므로 생성 시점에 넘긴다. 만든 뒤 config만 바꾸면 반영되지 않는다.
+    model = AutoModelForSequenceClassification.from_pretrained(
+        encoder_name, num_labels=NUM_LABELS, hidden_dropout_prob=hp['dropout'])
     model.to(device)
 
     optimizer, scheduler = make_optimizer_scheduler(model, train_loader, hp)

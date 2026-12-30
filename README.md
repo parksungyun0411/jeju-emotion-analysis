@@ -46,6 +46,10 @@ KR-BERT·KoELECTRA 인코더 앙상블로 제주어 문장의 감정을 분류�
 
 - 0.7593은 [`results/step1_baseline_report.txt`](results/step1_baseline_report.txt), 0.8393과 0.5192는
   jeju-emotion-lora의 [reports/RESULTS.md](https://github.com/parksungyun0411/jeju-emotion-lora/blob/main/reports/RESULTS.md)에서 옮겼다.
+- 재현 코드로 잰 단일 모델(KR-BERT, 앙상블에 들어간 KoELECTRA)의 실제 드롭아웃은 0.1이었다(설정이 반영되지
+  않았음). 결과 파일에는 발표 자료와 같은 0.2로 적혀 있지만, 모델을 만든 뒤에 설정값만 바꿔서 층은 그대로였다.
+  Dual-Gated KR-BERT는 분류 헤드만 0.2이고 인코더는 0.1이다. 2026년 12월에 단일 모델에 0.2가 반영되도록 코드를
+  고쳤다. 다시 학습하지는 않았으므로 위 점수는 고친 코드의 값이 아니고, 지금 코드로 돌리면 조건이 달라진다.
 - 행 단위 분할 안에서도 train에 같은 문장이 있는 test 행의 앙상블 정확도는 0.970, 없는 행은 0.561이다
   ([진단](https://github.com/parksungyun0411/jeju-emotion-lora/blob/main/reports/diagnostics/row_split_seen_unseen.md)).
   공포, 혐오, 놀람의 감정별 점수가 높게 나온 것은 이 겹침의 영향이 크다.
@@ -165,7 +169,7 @@ DATA=<xlsx 경로> bash scripts/run_goal.sh 6
   실패한 행은 -1(분류실패)로 남는다. 2026년 10월 이전 판은 실패한 행을 중립(0)으로 저장했고, 그 판으로 만든
   라벨에 이런 행이 얼마나 섞였는지는 확인할 수 없다.
 - Apple Silicon(MPS)에서는 `--fp16`으로 bf16 autocast를 켤 수 있다.
-- `pip install pytest httpx` 뒤 `pytest`를 돌리면 분할 비율, 게이트 결합, 앙상블 가중치, 라벨 번호 대응, 번역 사전
+- `pip install pytest httpx` 뒤 `pytest`를 돌리면 분할 비율, 게이트 결합, 드롭아웃 반영, 앙상블 가중치, 라벨 번호 대응, 번역 사전
   추출, 모델 파일이 없을 때 FastAPI 서비스의 응답을 확인한다. GPU, 사전학습 모델, 학습 파일은 필요 없고 모델 성능은
   확인하지 않는다. 웹앱은 `webapp/`에서 `npm run build` 뒤 `npm test`로 확인한다. GitHub Actions도 두 가지를 모두 돌린다.
 
