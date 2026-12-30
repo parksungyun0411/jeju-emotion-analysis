@@ -33,12 +33,15 @@ const noKeys = {
   KAKAO_CLIENT_ID: "",
   KAKAO_CLIENT_SECRET: "",
   NEXTAUTH_SECRET: "",
+  ROUTE_ACCESS_CODE: "",
+  ROUTE_RATE_LIMIT: "",
 };
 
 const servers = [];
 const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
 let keyless; // 키가 하나도 없는 서버
 let withLogin; // 가짜 OAuth 키와 시크릿, 가짜 Claude 서버 주소를 넣은 서버
+let withCode; // 가짜 Claude 서버 주소와 접근 코드, 호출 제한 3회를 넣은 서버
 
 // Claude API 자리에 세우는 가짜 서버. 받은 요청을 남기고 claudeReply 를 그대로 돌려준다.
 const claudeRequests = [];
@@ -81,15 +84,23 @@ async function startApp(env) {
   throw new Error("서버가 60초 안에 뜨지 않았다.");
 }
 
-async function call(url, { method = "GET", body, cookie } = {}) {
+async function call(url, { method = "GET", body, cookie, headers } = {}) {
   const res = await fetch(url, {
     method,
-    headers: { "Content-Type": "application/json", ...(cookie ? { cookie } : {}) },
+    headers: { "Content-Type": "application/json", ...(cookie ? { cookie } : {}), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
-  return { status: res.status, data: text ? JSON.parse(text) : null };
+  return { status: res.status, data: text ? JSON.parse(text) : null, headers: res.headers };
 }
+
+// 호출 제한은 IP 마다 세므로, 서로 영향을 주지 않게 테스트마다 다른 IP 를 쓴다.
+const askRoute = (base, body, ip, headers) =>
+  call(`${base}/api/route`, {
+    method: "POST",
+    body,
+    headers: { "x-forwarded-for": ip, ...headers },
+  });
 
 async function login(name) {
   const user = await prisma.user.create({ data: { name } });
@@ -107,13 +118,17 @@ before(async () => {
   });
   await new Promise((resolve) => fakeClaude.listen(0, "127.0.0.1", resolve));
   keyless = await startApp({});
+  const claudeEnv = {
+    ANTHROPIC_API_KEY: "fake",
+    ANTHROPIC_BASE_URL: `http://127.0.0.1:${fakeClaude.address().port}`,
+  };
   withLogin = await startApp({
+    ...claudeEnv,
     GOOGLE_CLIENT_ID: "fake",
     GOOGLE_CLIENT_SECRET: "fake",
     NEXTAUTH_SECRET: "test-only",
-    ANTHROPIC_API_KEY: "fake",
-    ANTHROPIC_BASE_URL: `http://127.0.0.1:${fakeClaude.address().port}`,
   });
+  withCode = await startApp({ ...claudeEnv, ROUTE_ACCESS_CODE: "여행 코드 7", ROUTE_RATE_LIMIT: "3" });
 });
 
 after(async () => {
@@ -164,49 +179,137 @@ test("명소는 카테고리로 거른다", async () => {
 });
 
 test("Claude 키가 없으면 가까운 곳끼리 이어 날짜로 나눈 예시 일정을 준다", async () => {
-  const spot = (name, lng) => ({ name, category: "자연", address: "", lat: 33.4, lng });
-  const { status, data } = await call(`${keyless}/api/route`, {
-    method: "POST",
-    body: { spots: [spot("서", 126.3), spot("동", 126.9), spot("중", 126.5), spot("중동", 126.7)], days: 2 },
-  });
+  // 경도로 보면 4번(서), 3번, 1번, 6번(동) 순서다.
+  const spotIds = [4, 6, 3, 1].map((n) => `sample-attraction-${n}`);
+  const { status, data } = await askRoute(keyless, { spotIds, days: 2 }, "192.0.2.1");
   assert.equal(status, 200);
   assert.equal(data.mock, true);
+  assert.match(data.notice, /ANTHROPIC_API_KEY/);
   assert.deepEqual(
     data.days.map((d) => d.stops.map((s) => s.name)),
-    [["서", "중"], ["중동", "동"]]
+    [["예시 돌담 마을", "예시 민속 전시관"], ["예시 오름", "예시 해녀 물질 체험장"]]
   );
-  const empty = await call(`${keyless}/api/route`, { method: "POST", body: { spots: [] } });
-  assert.equal(empty.status, 400);
 });
 
-test("Claude 가 준 일정에 좌표를 붙이고, 요청이 실패하면 예시 일정으로 답한다", async () => {
-  const spots = [{ name: "예시 오름", category: "자연", address: "", lat: 33.47, lng: 126.8 }];
-  const ask = () => call(`${withLogin}/api/route`, { method: "POST", body: { spots, days: 1 } });
-  const plan = {
-    summary: "요약",
-    days: [{ day: 1, title: "첫날", stops: [{ name: "예시 오름", time: "오전", note: "팁" }] }],
-  };
-  claudeReply = {
-    status: 200,
-    body: {
-      type: "message",
-      role: "assistant",
-      content: [
-        { type: "thinking", thinking: "", signature: "x" },
-        { type: "text", text: "```json\n" + JSON.stringify(plan) + "\n```" },
-      ],
+const claudeMessage = (text) => ({
+  status: 200,
+  body: {
+    type: "message",
+    role: "assistant",
+    content: [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text }],
+  },
+});
+const plan = {
+  summary: "요약",
+  days: [{ day: 1, title: "첫날", stops: [{ name: "예시 오름", time: "오전", note: "팁" }] }],
+};
+const claudePlan = claudeMessage("```json\n" + JSON.stringify(plan) + "\n```");
+
+test("Claude 에는 시드에서 찾은 장소만 보내고, 받은 일정에 좌표를 붙인다", async () => {
+  claudeRequests.length = 0;
+  claudeReply = claudePlan;
+  const { data } = await askRoute(
+    withLogin,
+    {
+      spotIds: ["sample-attraction-1"],
+      spots: [{ id: "sample-attraction-1", name: "보낸 이름", address: "보낸 주소" }],
+      prefs: "여유롭게",
     },
-  };
-  const { data } = await ask();
+    "192.0.2.2"
+  );
   assert.equal(data.mock, false);
+  assert.equal(data.notice, undefined);
   assert.equal(data.summary, "요약");
   assert.deepEqual(data.days[0].stops, [
     { name: "예시 오름", time: "오전", note: "팁", lat: 33.47, lng: 126.8 },
   ]);
-  assert.match(claudeRequests[0].messages[0].content, /예시 오름/);
+  assert.equal(claudeRequests.length, 1);
+  const prompt = claudeRequests[0].messages[0].content;
+  assert.match(prompt, /예시 오름/);
+  assert.match(prompt, /여유롭게/);
+  assert.doesNotMatch(prompt, /보낸/);
+});
 
-  claudeReply = { status: 404, body: { type: "error", error: { type: "not_found_error", message: "model" } } };
-  assert.equal((await ask()).data.mock, true);
+test("Claude 요청이 실패하면 다시 부르지 않고, 실패했다는 안내와 예시 일정을 준다", async () => {
+  const replies = [
+    { status: 500, body: { type: "error", error: { type: "api_error", message: "down" } } },
+    { status: 404, body: { type: "error", error: { type: "not_found_error", message: "model" } } },
+    claudeMessage("일정을 만들 수 없습니다."),
+  ];
+  for (claudeReply of replies) {
+    claudeRequests.length = 0;
+    const { status, data } = await askRoute(
+      withLogin,
+      { spotIds: ["sample-attraction-1"] },
+      "192.0.2.3"
+    );
+    assert.equal(status, 200);
+    assert.equal(data.mock, true);
+    assert.match(data.notice, /만들지 못해/);
+    assert.doesNotMatch(data.notice + data.summary, /ANTHROPIC_API_KEY/);
+    assert.equal(claudeRequests.length, 1);
+  }
+});
+
+test("여행경로 요청의 장소, 이동수단, 취향, 본문 크기를 검사하고 어긋나면 Claude 를 부르지 않는다", async () => {
+  claudeRequests.length = 0;
+  claudeReply = claudePlan;
+  const spotIds = ["sample-attraction-1"];
+  const bad = [
+    null,
+    [],
+    {},
+    { spotIds: [] },
+    { spotIds: [null] },
+    { spotIds: ["없는 장소"] },
+    { spotIds: Array(11).fill("sample-attraction-1") },
+    { spotIds, transport: "순간이동" },
+    { spotIds, prefs: 1 },
+    { spotIds, prefs: "가".repeat(201) },
+  ];
+  for (const [i, body] of bad.entries()) {
+    const { status, data } = await askRoute(withLogin, body, `198.51.100.${i}`);
+    assert.equal(status, 400, JSON.stringify(body));
+    assert.equal(typeof data.error, "string");
+  }
+  const huge = await askRoute(withLogin, { spotIds, prefs: "가".repeat(100_000) }, "198.51.100.20");
+  assert.equal(huge.status, 413);
+  assert.equal(claudeRequests.length, 0);
+
+  const longest = { spotIds, transport: "도보", prefs: "가".repeat(200) };
+  assert.equal((await askRoute(withLogin, longest, "198.51.100.21")).data.mock, false);
+});
+
+test("여행경로는 접근 코드가 맞아야 하고, IP 마다 정한 횟수까지만 받는다", async () => {
+  claudeRequests.length = 0;
+  claudeReply = claudePlan;
+  const body = { spotIds: ["sample-attraction-1"] };
+  const ask = (ip, code) =>
+    askRoute(withCode, body, ip, code && { "x-access-code": encodeURIComponent(code) });
+
+  assert.equal((await ask("192.0.2.4")).status, 401);
+  assert.equal((await ask("192.0.2.4", "틀린 코드")).status, 401);
+  assert.equal(claudeRequests.length, 0);
+  assert.equal((await ask("192.0.2.4", "여행 코드 7")).data.mock, false);
+
+  // 틀린 코드도 횟수에 들어가 네 번째부터 막힌다.
+  const blocked = await ask("192.0.2.4", "여행 코드 7");
+  assert.equal(blocked.status, 429);
+  const wait = Number(blocked.headers.get("retry-after"));
+  assert.ok(wait > 0 && wait <= 600, String(wait));
+  assert.equal(claudeRequests.length, 1);
+
+  // 프록시가 덧붙인 마지막 주소로 센다. 앞의 값은 부르는 쪽이 꾸밀 수 있다.
+  assert.equal((await ask("203.0.113.9, 192.0.2.4", "여행 코드 7")).status, 429);
+  assert.equal((await ask("192.0.2.5", "여행 코드 7")).status, 200);
+});
+
+test("호출 제한을 정하지 않으면 IP 마다 10회다", async () => {
+  const body = { spotIds: ["sample-attraction-1"] };
+  for (let i = 0; i < 10; i++) {
+    assert.equal((await askRoute(keyless, body, "192.0.2.6")).status, 200);
+  }
+  assert.equal((await askRoute(keyless, body, "192.0.2.6")).status, 429);
 });
 
 test("ML 서비스가 없으면 번역과 감정은 503 안내를 준다", async () => {
@@ -217,6 +320,16 @@ test("ML 서비스가 없으면 번역과 감정은 503 안내를 준다", async
     });
     assert.equal(status, 503, path);
     assert.equal(data.unavailable, true);
+  }
+});
+
+test("번역과 감정은 문장이 글자가 아니거나 너무 길면 400 이다", async () => {
+  for (const path of ["/api/translate", "/api/emotion"]) {
+    for (const body of [null, {}, { text: 1 }, { text: " " }, { text: "가".repeat(1001) }]) {
+      const { status, data } = await call(keyless + path, { method: "POST", body });
+      assert.equal(status, 400, `${path} ${JSON.stringify(body)?.slice(0, 40)}`);
+      assert.equal(typeof data.error, "string");
+    }
   }
 });
 
@@ -278,4 +391,37 @@ test("북마크는 있는 커뮤니티 글만 받는다", async () => {
   const send = (body) => call(`${withLogin}/api/bookmarks`, { method: "POST", cookie, body });
   assert.equal((await send({ targetType: "restaurant", targetId: "sample-restaurant-1" })).status, 400);
   assert.equal((await send({ targetType: "post", targetId: "없는 글" })).status, 404);
+});
+
+test("글과 댓글은 타입, 길이, 분류를 검사하고 없는 글에는 404 를 준다", async () => {
+  const cookie = await login("validator");
+  const post = (path, body) => call(withLogin + path, { method: "POST", cookie, body });
+
+  const ok = { title: "제목", body: "내용", category: "후기" };
+  const badPosts = [
+    null,
+    { ...ok, title: 1 },
+    { ...ok, body: ["내용"] },
+    { ...ok, title: "가".repeat(101) },
+    { ...ok, body: "가".repeat(5001) },
+    { ...ok, category: "없는 분류" },
+    { ...ok, category: 1 },
+  ];
+  for (const body of badPosts) {
+    assert.equal((await post("/api/posts", body)).status, 400, JSON.stringify(body)?.slice(0, 60));
+  }
+  assert.equal((await post("/api/posts", { ...ok, body: "가".repeat(200_000) })).status, 413);
+  assert.equal(await prisma.post.count({ where: { author: { name: "validator" } } }), 0);
+
+  const longest = { ...ok, title: "가".repeat(100), body: "가".repeat(5000) };
+  const created = await post("/api/posts", longest);
+  assert.equal(created.status, 201);
+  const comments = `/api/posts/${created.data.post.id}/comments`;
+  for (const body of [null, { body: 1 }, { body: "가".repeat(1001) }]) {
+    assert.equal((await post(comments, body)).status, 400, JSON.stringify(body)?.slice(0, 60));
+  }
+
+  assert.equal((await post("/api/posts/none/comments", { body: "댓글" })).status, 404);
+  assert.equal((await post("/api/posts/none/like")).status, 404);
+  assert.equal((await post("/api/bookmarks", null)).status, 400);
 });

@@ -62,8 +62,9 @@ npm start       # 프로덕션 서버
 npm test        # 빌드한 앱을 외부 키 없이 띄워 확인 (먼저 build)
 ```
 
-`npm test`는 임시 SQLite로 서버를 띄워 화면 열림, 예시 데이터 폴백, 일정 나누기, Claude 응답 처리(가짜 서버), ML 서비스가 없을 때의 503,
-비로그인 401, 글·댓글·좋아요·북마크 저장을 확인합니다. 로그인은 세션 행을 DB에 직접 넣어 대신하므로 Google·Kakao
+`npm test`는 임시 SQLite로 서버를 띄워 화면 열림, 예시 데이터 폴백, 일정 나누기, Claude 응답 처리(가짜 서버),
+여행경로의 접근 코드와 호출 제한, 잘못된 입력에 대한 400·404·413, ML 서비스가 없을 때의 503, 비로그인 401,
+글·댓글·좋아요·북마크 저장을 확인합니다. 로그인은 세션 행을 DB에 직접 넣어 대신하므로 Google·Kakao
 로그인 과정은 확인하지 않습니다. GitHub Actions도 같은 빌드와 테스트를 돌립니다.
 
 ## 환경변수 (`.env.example` 참고)
@@ -77,7 +78,31 @@ npm test        # 빌드한 앱을 외부 키 없이 띄워 확인 (먼저 build
 | `KAKAO_CLIENT_ID` / `KAKAO_CLIENT_SECRET` | NextAuth Kakao 로그인 | Kakao 버튼을 숨김 |
 | `NEXTAUTH_SECRET` / `NEXTAUTH_URL` | NextAuth 세션 | 로그인 불가(안내 표시), 글 목록과 상세만 열람 |
 | `ANTHROPIC_API_KEY` | AI 여행경로(Claude) | 가까운 곳끼리 이어 일수로 나눈 예시 일정 |
+| `ROUTE_ACCESS_CODE` | 여행경로 API의 접근 코드 | 누구나 호출할 수 있음. [배포할 때](#배포할-때) 참고 |
+| `ROUTE_RATE_LIMIT` | 여행경로 요청을 IP마다 10분에 몇 번까지 받을지 | 10번 |
 | `DATABASE_URL` | Prisma (dev: SQLite, `file:./dev.db`) | 기본값 없음. 글 목록이 비고 Prisma 명령이 실패 |
+
+## 배포할 때
+
+`/api/route`는 로그인 없이 부를 수 있고 요청마다 유료 Claude API를 씁니다. `ANTHROPIC_API_KEY`를 넣고 그대로
+공개하면 주소를 아는 사람이 내 비용으로 쓸 수 있으니, 공개하기 전에 접근 코드를 꼭 정하세요.
+
+- 접근 코드: `ROUTE_ACCESS_CODE`를 정하면 코드가 맞는 요청만 받습니다. 명소 탭은 코드가 필요할 때 입력란을 보여 주고,
+  맞는 코드를 그 브라우저의 localStorage에 저장합니다. API를 직접 부를 때는 `x-access-code` 헤더에 URL 인코딩한 값을
+  넣습니다.
+- 호출 제한: IP마다 10분에 10번까지 받고, 틀린 코드도 횟수에 넣습니다. 넘으면 429와 `Retry-After`를 돌려줍니다.
+- 입력 제한: 장소는 id만 받아 `data/attractions.seed.json`에서 찾습니다. 장소는 10곳, 취향은 200자, 본문은 64KB까지이고
+  이동수단은 화면에 있는 세 가지만 받습니다. Claude 호출이 실패해도 다시 부르지 않습니다.
+
+이 보호로 막지 못하는 것도 있습니다.
+
+- 코드는 모두가 함께 쓰는 하나뿐이라 새어 나가면 값을 바꿔야 합니다.
+- 횟수는 서버 메모리에만 셉니다. 서버를 다시 시작하면 0부터 세고, 인스턴스가 여러 개면 따로 셉니다.
+- IP는 `X-Forwarded-For`의 마지막 값입니다. 앞에 프록시가 없으면 호출하는 쪽이 이 값을 꾸며 제한을 피할 수 있습니다.
+- 비용 상한은 아닙니다. Claude Console에서 사용 한도를 따로 정하세요.
+
+번역·감정 API와 ML 서비스에는 로그인이나 호출 제한이 없습니다. 유료 API는 부르지 않지만 모델을 올려 공개하면 서버
+자원을 누구나 쓸 수 있습니다.
 
 ## 디렉토리
 
@@ -98,7 +123,7 @@ webapp/
       me/...                # 내 글, 내 댓글, 북마크한 글
       auth/[...nextauth]    # NextAuth
   components/               # BottomNav, KakaoMap, BottomSheet, AuthButtons ...
-  lib/                      # prisma, auth, types
+  lib/                      # prisma, auth, types, guard(접근 코드·호출 제한), request(본문 검사)
   data/                     # 맛집·명소 예시 JSON (지어낸 데이터)
   prisma/schema.prisma      # User/Account/Session/Post/Comment/Like/Bookmark
   tests/                    # 빌드한 앱을 띄워 확인하는 테스트

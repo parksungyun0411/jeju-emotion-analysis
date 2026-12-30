@@ -190,6 +190,7 @@ export default function PostDetailPage({
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder="댓글 입력"
+              maxLength={1000}
               className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-jeju"
               onKeyDown={(e) => e.key === "Enter" && submitComment()}
             />

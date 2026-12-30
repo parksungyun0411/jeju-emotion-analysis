@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUserId } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { readJson } from "@/lib/request";
 
 // POST /api/bookmarks — 북마크 토글 (로그인 가드). 지금은 커뮤니티 글만 받는다.
 export async function POST(req: Request) {
@@ -9,12 +10,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
   }
 
-  let body: { targetType?: string; targetId?: string };
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "잘못된 요청입니다." }, { status: 400 });
-  }
+  const { body, error } = await readJson(req);
+  if (error) return error;
 
   const { targetType, targetId } = body;
   if (targetType !== "post" || typeof targetId !== "string") {

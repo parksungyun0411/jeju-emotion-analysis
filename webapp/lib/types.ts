@@ -1,4 +1,4 @@
-// 공용 타입 정의.
+// 공용 타입과 상수 정의.
 
 export type TranslateDirection = "j2s" | "s2j";
 
@@ -61,4 +61,8 @@ export interface RoutePlan {
   summary: string;
   days: RoutePlanDay[];
   mock?: boolean;
+  /** 예시 일정을 준 이유 */
+  notice?: string;
 }
+
+export const POST_CATEGORIES = ["질문", "꿀팁", "후기"];

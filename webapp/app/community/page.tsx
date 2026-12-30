@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { PageHeader } from "@/components/PageHeader";
+import { POST_CATEGORIES } from "@/lib/types";
 
-const CATEGORIES = ["전체", "질문", "꿀팁", "후기"] as const;
+const CATEGORIES = ["전체", ...POST_CATEGORIES];
 
 interface PostListItem {
   id: string;

@@ -13,6 +13,11 @@ export async function POST(
   }
 
   const { id } = await params;
+  const target = await prisma.post.findUnique({ where: { id }, select: { id: true } });
+  if (!target) {
+    return NextResponse.json({ error: "글을 찾을 수 없습니다." }, { status: 404 });
+  }
+
   const existing = await prisma.like.findUnique({
     where: { userId_postId: { userId, postId: id } },
   });

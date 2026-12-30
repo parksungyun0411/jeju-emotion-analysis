@@ -5,8 +5,7 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { PageHeader } from "@/components/PageHeader";
 import { AuthButtons } from "@/components/AuthButtons";
-
-const CATEGORIES = ["질문", "꿀팁", "후기"] as const;
+import { POST_CATEGORIES } from "@/lib/types";
 
 export default function NewPostPage() {
   const router = useRouter();
@@ -56,7 +55,7 @@ export default function NewPostPage() {
       <PageHeader title="글쓰기" />
       <div className="space-y-4 p-4">
         <div className="flex gap-2">
-          {CATEGORIES.map((c) => (
+          {POST_CATEGORIES.map((c) => (
             <button
               key={c}
               onClick={() => setCategory(c)}
@@ -72,12 +71,14 @@ export default function NewPostPage() {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="제목"
+          maxLength={100}
           className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-jeju"
         />
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
           placeholder="내용을 입력하세요"
+          maxLength={5000}
           rows={8}
           className="w-full resize-none rounded-lg border border-slate-200 p-3 text-sm outline-none focus:border-jeju"
         />

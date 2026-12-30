@@ -1,45 +1,73 @@
 import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
+import seed from "@/data/attractions.seed.json";
+import { hasAccess, takeRateLimit } from "@/lib/guard";
+import { readJson } from "@/lib/request";
 import type { Attraction, RoutePlan, RoutePlanDay } from "@/lib/types";
 
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
 const MODEL = "claude-sonnet-5-6";
 
-interface RouteRequestBody {
-  spots: Attraction[];
-  days?: number;
-  transport?: string;
-  prefs?: string;
+const MAX_SPOTS = 10;
+const MAX_PREFS_LENGTH = 200;
+const TRANSPORTS = ["렌터카", "대중교통", "도보"];
+
+const attractions = new Map((seed as Attraction[]).map((a) => [a.id, a]));
+
+function badRequest(error: string) {
+  return NextResponse.json({ error }, { status: 400 });
 }
 
 // 탭3: AI 여행경로 — 선택 장소 + 조건을 Claude 로 일정 생성. 키 없으면 mock.
 export async function POST(req: Request) {
-  let body: RouteRequestBody;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "잘못된 요청입니다." }, { status: 400 });
-  }
-
-  const spots = Array.isArray(body.spots) ? body.spots : [];
-  const days = Math.max(1, Math.min(7, Number(body.days) || 1));
-  const transport = body.transport || "렌터카";
-  const prefs = body.prefs || "";
-
-  if (spots.length === 0) {
+  // 코드를 맞혀 보는 요청도 세도록 접근 코드보다 먼저 센다.
+  const retryAfter = takeRateLimit(req);
+  if (retryAfter !== null) {
     return NextResponse.json(
-      { error: "최소 1개 이상의 장소를 선택해 주세요." },
-      { status: 400 }
+      { error: "요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요." },
+      { status: 429, headers: { "Retry-After": String(retryAfter) } }
     );
   }
+  if (!hasAccess(req)) {
+    return NextResponse.json({ error: "접근 코드가 필요합니다." }, { status: 401 });
+  }
+
+  const { body, error } = await readJson(req);
+  if (error) return error;
+
+  // 장소는 id 만 받는다. 이름과 주소는 시드에 있는 값만 프롬프트에 들어간다.
+  const { spotIds, transport = "렌터카", prefs = "" } = body;
+  if (!Array.isArray(spotIds) || spotIds.length === 0) {
+    return badRequest("최소 1개 이상의 장소를 선택해 주세요.");
+  }
+  if (spotIds.length > MAX_SPOTS) {
+    return badRequest(`장소는 ${MAX_SPOTS}곳까지 고를 수 있습니다.`);
+  }
+  const spots: Attraction[] = [];
+  for (const id of new Set(spotIds)) {
+    const spot = attractions.get(id);
+    if (!spot) return badRequest("목록에 없는 장소입니다.");
+    spots.push(spot);
+  }
+  if (typeof transport !== "string" || !TRANSPORTS.includes(transport)) {
+    return badRequest(`이동수단은 ${TRANSPORTS.join(", ")} 중에서 골라 주세요.`);
+  }
+  if (typeof prefs !== "string" || prefs.length > MAX_PREFS_LENGTH) {
+    return badRequest(`취향은 ${MAX_PREFS_LENGTH}자까지 적을 수 있습니다.`);
+  }
+  const days = Math.max(1, Math.min(7, Math.trunc(Number(body.days)) || 1));
 
   // 키 없으면 mock 일정 (가까운 곳끼리 이어 일수로 균등 분배).
   if (!ANTHROPIC_KEY) {
-    return NextResponse.json(mockPlan(spots, days, transport));
+    return NextResponse.json({
+      ...mockPlan(spots, days, transport),
+      notice: "예시 일정입니다. 서버에 ANTHROPIC_API_KEY를 넣으면 AI가 일정을 만듭니다.",
+    });
   }
 
   try {
-    const client = new Anthropic({ apiKey: ANTHROPIC_KEY });
+    // 요청 하나가 유료 호출 여러 번이 되지 않도록 SDK 의 자동 재시도를 끈다.
+    const client = new Anthropic({ apiKey: ANTHROPIC_KEY, maxRetries: 0 });
     const spotList = spots
       .map((s) => `- ${s.name} (${s.category}, ${s.address})`)
       .join("\n");
@@ -84,9 +112,13 @@ ${spotList}
     );
 
     return NextResponse.json({ ...parsed, mock: false });
-  } catch {
-    // Claude 실패 시에도 mock 으로 graceful degradation.
-    return NextResponse.json(mockPlan(spots, days, transport));
+  } catch (cause) {
+    // Claude 실패 시에도 mock 으로 graceful degradation. 원인은 서버 로그에만 남긴다.
+    console.error("AI 일정 생성 실패:", cause instanceof Error ? cause.message : cause);
+    return NextResponse.json({
+      ...mockPlan(spots, days, transport),
+      notice: "AI 일정을 만들지 못해 예시 일정을 대신 보여 드립니다. 잠시 뒤 다시 시도해 주세요.",
+    });
   }
 }
 
@@ -114,7 +146,7 @@ function mockPlan(
     });
   }
   return {
-    summary: `선택한 ${spots.length}곳을 ${days}일 동안 ${transport}로 둘러보는 예시 일정입니다. (ANTHROPIC_API_KEY 설정 시 AI 맞춤 일정 생성)`,
+    summary: `선택한 ${spots.length}곳을 ${days}일 동안 ${transport}로 둘러보는 예시 일정입니다.`,
     days: dayPlans,
     mock: true,
   };

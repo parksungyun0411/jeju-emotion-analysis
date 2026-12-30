@@ -1,21 +1,25 @@
 import { NextResponse } from "next/server";
+import { readJson } from "@/lib/request";
 
 const ML_BASE = process.env.ML_SERVICE_URL || "http://127.0.0.1:8000";
+const MAX_TEXT_LENGTH = 1000;
 
 // 탭1: 제주어 번역 — FastAPI(/api/translate) 프록시.
 export async function POST(req: Request) {
-  let body: { text?: string; direction?: string };
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "잘못된 요청입니다." }, { status: 400 });
-  }
+  const { body, error } = await readJson(req);
+  if (error) return error;
 
-  const text = (body.text ?? "").trim();
+  const text = typeof body.text === "string" ? body.text.trim() : "";
   const direction = body.direction === "s2j" ? "s2j" : "j2s";
 
   if (!text) {
     return NextResponse.json({ error: "문장을 입력해 주세요." }, { status: 400 });
+  }
+  if (text.length > MAX_TEXT_LENGTH) {
+    return NextResponse.json(
+      { error: `문장은 ${MAX_TEXT_LENGTH}자까지 넣을 수 있습니다.` },
+      { status: 400 }
+    );
   }
 
   try {

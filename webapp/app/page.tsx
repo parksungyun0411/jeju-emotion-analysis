@@ -114,6 +114,7 @@ export default function JejuLanguagePage() {
                 : "예) 어서 오세요, 왜 그렇게 했어요?"
             }
             rows={3}
+            maxLength={1000}
             className="w-full resize-none rounded-lg border border-slate-200 p-3 text-sm outline-none focus:border-jeju"
           />
           <button

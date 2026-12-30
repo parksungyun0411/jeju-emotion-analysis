@@ -7,6 +7,7 @@ import { BottomSheet } from "@/components/BottomSheet";
 import type { Attraction, RoutePlan } from "@/lib/types";
 
 const CATEGORIES = ["전체", "자연", "문화", "체험", "포토"] as const;
+const ACCESS_CODE_KEY = "tamna:route-access-code";
 
 export default function SpotsPage() {
   const [attractions, setAttractions] = useState<Attraction[]>([]);
@@ -22,6 +23,9 @@ export default function SpotsPage() {
   const [planning, setPlanning] = useState(false);
   const [plan, setPlan] = useState<RoutePlan | null>(null);
   const [showPlanForm, setShowPlanForm] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState("");
 
   const fetchAttractions = useCallback(async (cat: string) => {
     setLoading(true);
@@ -38,11 +42,6 @@ export default function SpotsPage() {
   useEffect(() => {
     fetchAttractions(category);
   }, [category, fetchAttractions]);
-
-  const selectedSpots = useMemo(
-    () => attractions.filter((a) => selectedIds.has(a.id)),
-    [attractions, selectedIds]
-  );
 
   // 지도 마커: 경로가 있으면 경로 stops, 없으면 명소 전체
   const markers: MapMarker[] = useMemo(() => {
@@ -82,22 +81,35 @@ export default function SpotsPage() {
   );
 
   async function generateRoute() {
-    if (selectedSpots.length === 0 || planning) return;
+    if (selectedIds.size === 0 || planning) return;
     setPlanning(true);
     setPlan(null);
+    setRouteError(null);
     try {
+      const accessCode = code || localStorage.getItem(ACCESS_CODE_KEY);
       const res = await fetch("/api/route", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spots: selectedSpots, days, transport, prefs }),
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessCode ? { "x-access-code": encodeURIComponent(accessCode) } : {}),
+        },
+        body: JSON.stringify({ spotIds: [...selectedIds], days, transport, prefs }),
       });
       const data = await res.json();
       if (res.ok) {
+        if (code) localStorage.setItem(ACCESS_CODE_KEY, code);
         setPlan(data);
         setShowPlanForm(false);
+      } else {
+        if (res.status === 401) setNeedsCode(true);
+        setRouteError(
+          res.status === 401 && accessCode
+            ? "접근 코드가 맞지 않습니다."
+            : data.error || "일정을 만들지 못했습니다."
+        );
       }
     } catch {
-      /* noop */
+      setRouteError("네트워크 오류로 일정을 만들지 못했습니다.");
     }
     setPlanning(false);
   }
@@ -144,10 +156,8 @@ export default function SpotsPage() {
               명소 목록으로
             </button>
           </div>
-          {plan.mock ? (
-            <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-700">
-              예시(mock) 일정입니다. ANTHROPIC_API_KEY 설정 시 AI 맞춤 일정이 생성됩니다.
-            </p>
+          {plan.notice ? (
+            <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-700">{plan.notice}</p>
           ) : null}
           <p className="text-sm text-slate-600">{plan.summary}</p>
           {plan.days.map((d) => (
@@ -289,9 +299,25 @@ export default function SpotsPage() {
               value={prefs}
               onChange={(e) => setPrefs(e.target.value)}
               placeholder="예) 사진 명소 위주, 여유롭게"
+              maxLength={200}
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-jeju"
             />
           </div>
+          {needsCode ? (
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-slate-400">접근 코드</span>
+              <input
+                type="password"
+                autoComplete="off"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-jeju"
+              />
+            </label>
+          ) : null}
+          {routeError ? (
+            <p className="rounded-lg bg-red-50 p-2 text-sm text-red-600">{routeError}</p>
+          ) : null}
           <button
             onClick={generateRoute}
             disabled={planning}
