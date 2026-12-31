@@ -77,7 +77,7 @@ export async function POST(req: Request) {
       .join("\n");
 
     const prompt = `당신은 제주도 여행 플래너입니다. 아래 선택된 장소들을 ${days}일 일정으로,
-이동수단 "${transport}"${prefs ? `, 취향 "${prefs}"` : ""} 를 고려해 동선이 효율적인 일자별 일정으로 짜주세요.
+이동수단 "${transport}"${prefs ? `, 취향 "${prefs}"` : ""} 조건을 고려해 동선이 효율적인 일자별 일정으로 짜주세요.
 
 선택 장소:
 ${spotList}
@@ -177,16 +177,22 @@ function mockPlan(
         name: s.name,
         lat: s.lat,
         lng: s.lng,
-        time: i === 0 ? "오전" : i === 1 ? "오후" : "저녁",
+        time: ["오전", "오후", "저녁"][Math.floor((i * 3) / slice.length)],
         note: s.description || s.category,
       })),
     });
   }
   return {
-    summary: `선택한 ${spots.length}곳을 ${dayCount}일 동안 ${transport}로 둘러보는 예시 일정입니다.`,
+    summary: `선택한 ${spots.length}곳을 ${dayCount}일 동안 ${withRo(transport)} 둘러보는 예시 일정입니다.`,
     days: dayPlans,
     mock: true,
   };
+}
+
+// 받침이 없거나 ㄹ 받침이면 "로", 나머지는 "으로".
+function withRo(word: string): string {
+  const final = (word.charCodeAt(word.length - 1) - 0xac00) % 28;
+  return word + (final === 0 || final === 8 ? "로" : "으로");
 }
 
 // 첫 장소에서 시작해 남은 곳 가운데 가장 가까운 곳을 차례로 잇는다.

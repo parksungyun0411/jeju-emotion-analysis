@@ -207,12 +207,23 @@ test("시드는 화면이 쓰는 필드를 갖췄고 이름과 주소에 예시�
   assert.deepEqual(new Set(attractions.map((a) => a.category)), new Set(CATEGORIES));
 });
 
-test("키가 없어도 모든 화면이 열린다", async () => {
-  for (const path of ["/", "/food", "/spots", "/community", "/community/new", "/mypage"]) {
+test("키가 없어도 모든 화면이 열리고 문서 제목이 서로 다르다", async () => {
+  const paths = ["/", "/food", "/spots", "/community", "/community/new", "/community/some-post", "/mypage"];
+  const titles = [];
+  for (const path of paths) {
     const res = await fetch(keyless + path);
     assert.equal(res.status, 200, path);
-    assert.match(await res.text(), /탐라\(Tamna\)/);
+    const [, title] = (await res.text()).match(/<title>([^<]*)<\/title>/);
+    assert.match(title, /탐라\(Tamna\)/);
+    titles.push(title);
   }
+  assert.equal(new Set(titles).size, paths.length, titles.join(" | "));
+});
+
+test("없는 주소는 404 와 한국어 안내를 준다", async () => {
+  const res = await fetch(keyless + "/nowhere");
+  assert.equal(res.status, 404);
+  assert.match(await res.text(), /<h1[^>]*>페이지를 찾을 수 없습니다<\/h1>/);
 });
 
 test("화면 확대를 막지 않는다", async () => {
@@ -283,6 +294,25 @@ test("Claude 키가 없으면 가까운 곳끼리 이어 날짜로 나눈 예시
   }
 });
 
+test("예시 일정 문장은 이동수단에 맞는 조사를 쓰고, 하루 장소를 오전·오후·저녁에 고루 나눈다", async () => {
+  const ask = (count, transport) =>
+    askRoute(keyless, { spotIds: attractions.slice(0, count).map((a) => a.id), days: 1, transport }, "192.0.2.31");
+  for (const [transport, phrase] of [["렌터카", "렌터카로"], ["대중교통", "대중교통으로"], ["도보", "도보로"]]) {
+    const { data } = await ask(1, transport);
+    assert.equal(data.summary, `선택한 1곳을 1일 동안 ${phrase} 둘러보는 예시 일정입니다.`);
+  }
+  for (const [count, slots] of [
+    [1, "오전"],
+    [2, "오전 오후"],
+    [3, "오전 오후 저녁"],
+    [4, "오전 오전 오후 저녁"],
+    [8, "오전 오전 오전 오후 오후 오후 저녁 저녁"],
+  ]) {
+    const { data } = await ask(count, "도보");
+    assert.equal(data.days[0].stops.map((s) => s.time).join(" "), slots);
+  }
+});
+
 const claudeMessage = (text) => ({
   status: 200,
   body: {
@@ -305,6 +335,7 @@ test("Claude 에는 시드에서 찾은 장소만 보내고, 받은 일정에 �
     {
       spotIds: ["sample-attraction-1"],
       spots: [{ id: "sample-attraction-1", name: "보낸 이름", address: "보낸 주소" }],
+      transport: "대중교통",
       prefs: "여유롭게",
     },
     "192.0.2.2"
@@ -318,7 +349,7 @@ test("Claude 에는 시드에서 찾은 장소만 보내고, 받은 일정에 �
   assert.equal(claudeRequests.length, 1);
   const prompt = claudeRequests[0].messages[0].content;
   assert.match(prompt, /예시 오름/);
-  assert.match(prompt, /여유롭게/);
+  assert.match(prompt, /이동수단 "대중교통", 취향 "여유롭게" 조건을 고려해/);
   assert.doesNotMatch(prompt, /보낸/);
 });
 

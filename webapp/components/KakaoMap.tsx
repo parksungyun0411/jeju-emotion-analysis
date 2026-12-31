@@ -48,15 +48,15 @@ function loadSdk(): Promise<void> {
     const script = document.createElement("script");
     script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${JS_KEY}&autoload=false`;
     script.async = true;
-    script.onload = () => {
-      window.kakao!.maps.load(() => resolve());
-    };
-    script.onerror = () => {
+    const fail = () => {
       // 실패를 기억해 두면 새로고침하기 전에는 지도를 다시 부르지 못한다.
       sdkPromise = null;
       script.remove();
       reject(new Error("sdk-load-failed"));
     };
+    // 스크립트를 받았어도 지도 객체가 없으면(오류 응답 등) 실패로 본다.
+    script.onload = () => (window.kakao?.maps ? window.kakao.maps.load(() => resolve()) : fail());
+    script.onerror = fail;
     document.head.appendChild(script);
   });
   return sdkPromise;
