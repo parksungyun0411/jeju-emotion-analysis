@@ -84,7 +84,7 @@ export function AuthButtons() {
     return (
       <p className="text-center text-sm text-slate-500">
         로그인 키가 설정되지 않아 로그인을 쓸 수 없습니다. OAuth 키(GOOGLE/KAKAO)와
-        NEXTAUTH_SECRET 를 설정하면 로그인 버튼이 표시됩니다.
+        NEXTAUTH_SECRET을 설정하면 로그인 버튼이 표시됩니다.
       </p>
     );
   }
@@ -97,7 +97,7 @@ export function AuthButtons() {
           onClick={() => signIn("google")}
           className="w-full rounded-lg border border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-700"
         >
-          Google 로 로그인
+          Google로 로그인
         </button>
       ) : null}
       {providers.includes("kakao") ? (
@@ -105,7 +105,7 @@ export function AuthButtons() {
           onClick={() => signIn("kakao")}
           className="w-full rounded-lg bg-[#FEE500] py-2.5 text-sm font-semibold text-[#191600]"
         >
-          Kakao 로 로그인
+          Kakao로 로그인
         </button>
       ) : null}
     </div>

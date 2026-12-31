@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { PageHeader } from "@/components/PageHeader";
 import { KakaoMap, kakaoDirectionsUrl, type MapMarker } from "@/components/KakaoMap";
 import { BottomSheet } from "@/components/BottomSheet";
@@ -75,6 +76,8 @@ export default function SpotsPage() {
   useEffect(() => {
     if (plan) planHeading.current?.focus();
   }, [plan]);
+  // 일정을 닫을 때는 누른 버튼이 사라지므로 목록의 곳 수로 옮긴다.
+  const listStatus = useRef<HTMLParagraphElement>(null);
 
   // 지도 마커: 경로가 있으면 경로 stops, 없으면 명소 전체
   const markers: MapMarker[] = useMemo(() => {
@@ -149,30 +152,30 @@ export default function SpotsPage() {
 
   return (
     <div>
-      <PageHeader title="명소·체험" subtitle="큐레이션 + AI 여행경로" />
-
-      {/* 카테고리 필터 */}
-      <div
-        role="group"
-        aria-label="명소 분류"
-        className="sticky top-[57px] z-20 flex gap-2 overflow-x-auto bg-slate-50 p-3"
-      >
-        {CATEGORIES.map((c) => (
-          <button
-            key={c}
-            onClick={() => {
-              setCategory(c);
-              setPlan(null);
-            }}
-            aria-pressed={category === c}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${
-              category === c ? "bg-jeju text-white" : "bg-white text-slate-500"
-            }`}
-          >
-            {c}
-          </button>
-        ))}
-      </div>
+      <PageHeader title="명소·체험" subtitle="큐레이션 + AI 여행경로">
+        {/* 카테고리 필터 */}
+        <div
+          role="group"
+          aria-label="명소 분류"
+          className="flex gap-2 overflow-x-auto bg-slate-50 p-3"
+        >
+          {CATEGORIES.map((c) => (
+            <button
+              key={c}
+              onClick={() => {
+                setCategory(c);
+                setPlan(null);
+              }}
+              aria-pressed={category === c}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${
+                category === c ? "bg-jeju text-white" : "bg-white text-slate-500"
+              }`}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      </PageHeader>
 
       {/* 지도 */}
       <KakaoMap
@@ -190,7 +193,10 @@ export default function SpotsPage() {
               🗺️ AI 여행경로
             </h2>
             <button
-              onClick={() => setPlan(null)}
+              onClick={() => {
+                flushSync(() => setPlan(null));
+                listStatus.current?.focus();
+              }}
               className="text-xs font-medium text-jeju"
             >
               명소 목록으로
@@ -232,9 +238,9 @@ export default function SpotsPage() {
         </div>
       ) : (
         <>
-          {/* 명소 목록 (선택 가능) */}
-          <div className="p-3">
-            <p role="status" className="mb-2 text-sm font-semibold text-slate-600">
+          {/* 명소 목록 (선택 가능). 고르면 아래에 고정된 버튼이 뜨므로 그만큼 여백을 더 둔다. */}
+          <div className={`p-3 ${selectedIds.size > 0 ? "pb-20" : ""}`}>
+            <p ref={listStatus} tabIndex={-1} role="status" className="mb-2 text-sm font-semibold text-slate-600">
               {loading ? "불러오는 중…" : `명소·체험 ${attractions.length}곳`}
               {selectedIds.size > 0 ? (
                 <span className="ml-2 text-jeju">· {selectedIds.size}곳 선택</span>
@@ -366,8 +372,8 @@ export default function SpotsPage() {
           ) : null}
           <button
             onClick={generateRoute}
-            disabled={planning}
-            className="w-full rounded-xl bg-jeju py-3 text-sm font-bold text-white disabled:opacity-50"
+            aria-disabled={planning}
+            className="w-full rounded-xl bg-jeju py-3 text-sm font-bold text-white aria-disabled:opacity-50"
           >
             {planning ? "일정 생성 중…" : "일정 생성하기"}
           </button>

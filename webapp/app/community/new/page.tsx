@@ -91,8 +91,9 @@ export default function NewPostPage() {
         ) : null}
         <button
           onClick={submit}
-          disabled={submitting || !title.trim() || !body.trim()}
-          className="w-full rounded-xl bg-jeju py-3 text-sm font-bold text-white disabled:opacity-40"
+          disabled={!title.trim() || !body.trim()}
+          aria-disabled={submitting}
+          className="w-full rounded-xl bg-jeju py-3 text-sm font-bold text-white disabled:opacity-40 aria-disabled:opacity-40"
         >
           {submitting ? "등록 중…" : "등록하기"}
         </button>

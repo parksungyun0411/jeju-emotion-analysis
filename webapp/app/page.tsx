@@ -130,8 +130,9 @@ export default function JejuLanguagePage() {
           />
           <button
             onClick={handleSubmit}
-            disabled={loading || !text.trim()}
-            className="mt-2 w-full rounded-lg bg-jeju py-2.5 text-sm font-semibold text-white disabled:opacity-40"
+            disabled={!text.trim()}
+            aria-disabled={loading}
+            className="mt-2 w-full rounded-lg bg-jeju py-2.5 text-sm font-semibold text-white disabled:opacity-40 aria-disabled:opacity-40"
           >
             {loading ? "분석 중…" : "번역하기"}
           </button>

@@ -7,13 +7,14 @@
   --foreground: #0f172a;
 }
 
-html,
-body {
-  max-width: 100vw;
-  overflow-x: hidden;
+/* 위에 붙는 머리글과 아래 고정 버튼에 초점이 가려지지 않게 한다. */
+html {
+  scroll-padding: 9rem 0;
 }
 
 body {
+  /* 긴 주소처럼 띄어쓰기 없는 글도 화면 안에서 줄을 바꾼다. */
+  overflow-wrap: anywhere;
   color: var(--foreground);
   background: var(--background);
   -webkit-font-smoothing: antialiased;

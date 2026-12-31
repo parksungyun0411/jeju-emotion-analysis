@@ -24,7 +24,7 @@ export default function RootLayout({
         <Providers>
           {/* 모바일 프레임 */}
           <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col bg-slate-50 shadow-xl">
-            <main className="flex-1 overflow-y-auto pb-20">{children}</main>
+            <main className="flex-1 pb-20">{children}</main>
             <BottomNav />
           </div>
         </Providers>

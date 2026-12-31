@@ -49,28 +49,29 @@ export default function CommunityPage() {
 
   return (
     <div>
-      <PageHeader title="커뮤니티" subtitle="제주 Q&A · 꿀팁 · 후기" />
+      <PageHeader title="커뮤니티" subtitle="제주 Q&A · 꿀팁 · 후기">
+        <div
+          role="group"
+          aria-label="글 분류"
+          className="flex gap-2 overflow-x-auto bg-slate-50 p-3"
+        >
+          {CATEGORIES.map((c) => (
+            <button
+              key={c}
+              onClick={() => setCategory(c)}
+              aria-pressed={category === c}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${
+                category === c ? "bg-jeju text-white" : "bg-white text-slate-500"
+              }`}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      </PageHeader>
 
-      <div
-        role="group"
-        aria-label="글 분류"
-        className="sticky top-[57px] z-20 flex gap-2 overflow-x-auto bg-slate-50 p-3"
-      >
-        {CATEGORIES.map((c) => (
-          <button
-            key={c}
-            onClick={() => setCategory(c)}
-            aria-pressed={category === c}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${
-              category === c ? "bg-jeju text-white" : "bg-white text-slate-500"
-            }`}
-          >
-            {c}
-          </button>
-        ))}
-      </div>
-
-      <div className="p-3">
+      {/* 아래 여백은 고정된 글쓰기 버튼 자리다. */}
+      <div className="p-3 pb-20">
         {loading ? (
           <p role="status" className="py-8 text-center text-sm text-slate-500">불러오는 중…</p>
         ) : error ? (

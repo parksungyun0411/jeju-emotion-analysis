@@ -55,29 +55,29 @@ export default function FoodPage() {
 
   return (
     <div>
-      <PageHeader title="맛집" subtitle="제주 맛집 지도" />
-
-      {/* 검색 */}
-      <div className="sticky top-[57px] z-20 bg-slate-50 p-3">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            fetchPlaces(query);
-          }}
-          className="flex gap-2"
-        >
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="맛집 검색어"
-            placeholder="맛집 검색 (예: 흑돼지, 국수)"
-            className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-jeju"
-          />
-          <button className="rounded-lg bg-jeju px-4 text-sm font-semibold text-white">
-            검색
-          </button>
-        </form>
-      </div>
+      <PageHeader title="맛집" subtitle="제주 맛집 지도">
+        {/* 검색 */}
+        <div className="bg-slate-50 p-3">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              fetchPlaces(query);
+            }}
+            className="flex gap-2"
+          >
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="맛집 검색어"
+              placeholder="맛집 검색 (예: 흑돼지, 국수)"
+              className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-jeju"
+            />
+            <button className="rounded-lg bg-jeju px-4 text-sm font-semibold text-white">
+              검색
+            </button>
+          </form>
+        </div>
+      </PageHeader>
 
       {/* 지도 */}
       <KakaoMap

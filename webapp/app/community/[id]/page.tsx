@@ -38,6 +38,7 @@ export default function PostDetailPage({
   const [likeCount, setLikeCount] = useState(0);
   const [bookmarked, setBookmarked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -61,10 +62,11 @@ export default function PostDetailPage({
     load();
   }, [load]);
 
-  // 보내는 동안 버튼을 잠그고, 실패하면 알린 뒤 반드시 푼다.
+  // 보내는 동안 버튼을 잠그고, 실패하면 알린 뒤 반드시 푼다. disabled 로 잠그면 초점이 사라지므로 쓰지 않는다.
   async function send(url: string, body: object, onOk: (res: Response) => Promise<void>) {
     if (busy) return;
     setBusy(true);
+    setResult("");
     try {
       const res = await fetch(url, {
         method: "POST",
@@ -86,6 +88,7 @@ export default function PostDetailPage({
       const { comment: added } = await res.json();
       setPost((p) => p && { ...p, comments: [...p.comments, added] });
       setComment("");
+      setResult("댓글을 등록했습니다.");
     });
   }
 
@@ -94,12 +97,15 @@ export default function PostDetailPage({
       const data = await res.json();
       setLiked(data.liked);
       setLikeCount(data.likeCount);
+      setResult(data.liked ? "좋아요를 눌렀습니다." : "좋아요를 취소했습니다.");
     });
   }
 
   async function toggleBookmark() {
     await send("/api/bookmarks", { targetType: "post", targetId: id }, async (res) => {
-      setBookmarked((await res.json()).bookmarked);
+      const { bookmarked } = await res.json();
+      setBookmarked(bookmarked);
+      setResult(bookmarked ? "북마크했습니다." : "북마크를 취소했습니다.");
     });
   }
 
@@ -129,6 +135,7 @@ export default function PostDetailPage({
   return (
     <div>
       <PageHeader title="게시글" />
+      <p role="status" className="sr-only">{result}</p>
       <div className="p-4">
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-jeju-light px-2 py-0.5 text-[10px] font-medium text-jeju-dark">
@@ -147,9 +154,9 @@ export default function PostDetailPage({
         <div className="mt-5 flex gap-2">
           <button
             onClick={toggleLike}
-            disabled={busy}
+            aria-disabled={busy}
             aria-pressed={liked}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-50 ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold aria-disabled:opacity-50 ${
               liked ? "border-jeju text-jeju" : "border-slate-200 text-slate-600"
             }`}
           >
@@ -157,9 +164,9 @@ export default function PostDetailPage({
           </button>
           <button
             onClick={toggleBookmark}
-            disabled={busy}
+            aria-disabled={busy}
             aria-pressed={bookmarked}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-50 ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold aria-disabled:opacity-50 ${
               bookmarked ? "border-jeju text-jeju" : "border-slate-200 text-slate-600"
             }`}
           >
@@ -208,8 +215,8 @@ export default function PostDetailPage({
             />
             <button
               onClick={submitComment}
-              disabled={busy}
-              className="rounded-lg bg-jeju px-4 text-sm font-semibold text-white disabled:opacity-50"
+              aria-disabled={busy}
+              className="rounded-lg bg-jeju px-4 text-sm font-semibold text-white aria-disabled:opacity-50"
             >
               등록
             </button>

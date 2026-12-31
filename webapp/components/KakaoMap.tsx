@@ -41,7 +41,7 @@ let sdkPromise: Promise<void> | null = null;
 function loadSdk(): Promise<void> {
   if (!JS_KEY) return Promise.reject(new Error("no-key"));
   if (typeof window === "undefined") return Promise.reject(new Error("no-window"));
-  if (window.kakao?.maps) return Promise.resolve();
+  // window.kakao.maps 는 load 콜백이 오기 전에도 있으므로, 그것만 보고 준비됐다고 하면 안 된다.
   if (sdkPromise) return sdkPromise;
 
   sdkPromise = new Promise<void>((resolve, reject) => {
@@ -161,14 +161,14 @@ export function KakaoMap({
         <p className="max-w-xs text-xs text-slate-600">
           {status === "error"
             ? "Kakao 지도 SDK 로드에 실패했습니다. JS 키와 도메인 설정을 확인하세요."
-            : "NEXT_PUBLIC_KAKAO_MAP_JS_KEY 를 설정하면 카카오 지도가 표시됩니다. 키가 없어도 아래 목록은 정상 동작합니다."}
+            : "NEXT_PUBLIC_KAKAO_MAP_JS_KEY를 설정하면 카카오 지도가 표시됩니다. 키가 없어도 아래 목록은 정상 동작합니다."}
         </p>
       </div>
     );
   }
 
   return (
-    <div className={`relative ${className ?? ""}`}>
+    <div className={`relative isolate ${className ?? ""}`}>
       <div ref={containerRef} className="h-full w-full" />
       {status === "loading" ? (
         <div role="status" className="absolute inset-0 flex items-center justify-center bg-slate-100/60 text-sm text-slate-600">
